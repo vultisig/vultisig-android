@@ -271,11 +271,6 @@ internal class DefaultSendStrategy(
                         }
                     }
 
-                    val isThorchainRouterDeposit =
-                        defiTypeProvider() == DeFiNavActions.ADD_LP &&
-                            !selectedToken.isNativeToken &&
-                            selectedToken.chain.standard == TokenStandard.EVM
-
                     val (specificAfterPlan, btcPlan) =
                         withContext(Dispatchers.IO) {
                                 blockChainSpecificRepository.getSpecific(
@@ -294,7 +289,6 @@ internal class DefaultSendStrategy(
                                     isMaxAmountEnabled = isMaxAmount,
                                     isDeposit = false,
                                     dstAddress = dstAddress,
-                                    isThorchainRouterDeposit = isThorchainRouterDeposit,
                                 )
                             }
                             .let { applyGasSettings(chain, it) }
