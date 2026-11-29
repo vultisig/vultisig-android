@@ -8,6 +8,7 @@ import com.vultisig.wallet.data.api.models.SuggestedTransactionFeeDataJson
 import com.vultisig.wallet.data.api.models.TransactionHashDataJson
 import com.vultisig.wallet.data.api.models.TransactionHashRequestBodyJson
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.repositories.UtxoInFlightRepository
 import com.vultisig.wallet.data.utils.SimpleCache
 import com.vultisig.wallet.data.utils.UTXOStatusResponseSerializer
 import com.vultisig.wallet.data.utils.bodyOrThrow
@@ -34,7 +35,8 @@ interface BlockChairApi {
     /**
      * Unlike [getAddressInfo], paginates past Blockchair's ~100-entry default page until every UTXO
      * in `unspent_output_count` is retrieved, and throws rather than returning a silently-truncated
-     * view when a page falls short — see #5433.
+     * view when a page falls short — see #5433. For Zcash, rows the node reports spent are
+     * dropped and the address totals rebuilt from the rest.
      */
     suspend fun getAllUtxos(chain: Chain, address: String): BlockChairInfo
 
@@ -55,6 +57,8 @@ constructor(
     private val json: Json,
     private val httpClient: HttpClient,
     private val utxoStatusResponseSerializer: UTXOStatusResponseSerializer,
+    private val zcashApi: ZcashApi,
+    private val utxoInFlightRepository: UtxoInFlightRepository,
     timeSource: TimeSource,
 ) : BlockChairApi {
 
@@ -157,13 +161,52 @@ constructor(
                     "Blockchair returned ${utxos.size} UTXOs for $chain:$address, " +
                         "expected $pageUtxoCount"
                 }
-                return checkNotNull(firstPage).copy(utxos = utxos)
+                val info = checkNotNull(firstPage).copy(utxos = utxos)
+                return if (chain == Chain.Zcash) dropSpentZcashRows(info, address) else info
             }
         }
 
         error(
             "Blockchair pagination exceeded $MAX_UTXO_PAGES pages for $chain:$address with " +
                 "${utxos.size} UTXOs retrieved"
+        )
+    }
+
+    /**
+     * Blockchair's Zcash address index keeps listing outputs its own transaction index marks spent.
+     * Rows only ever leave; a failed node lookup throws rather than fall back to the raw set. Rows
+     * one of this wallet's in-flight sends spent are kept unchecked: `SpendableUtxos` replays that
+     * send over them, removing them and adding its change back until Blockchair lists the change.
+     */
+    private suspend fun dropSpentZcashRows(info: BlockChairInfo, address: String): BlockChairInfo {
+        // No rows: leave the aggregate to the balance path's balance-without-outputs guard.
+        if (info.utxos.isEmpty()) return info
+        val spentInFlight =
+            utxoInFlightRepository
+                .getInFlight(Chain.Zcash, address)
+                .flatMap { it.spent }
+                .mapTo(mutableSetOf()) { it.hash.lowercase() to it.index.toInt() }
+        fun BlockChairUtxoInfo.isReplayed() = (transactionHash.lowercase() to index) in spentInFlight
+        val unspent =
+            zcashApi.getUnspentOutpoints(
+                info.utxos.filterNot { it.isReplayed() }.map { it.transactionHash to it.index }
+            )
+        val kept =
+            info.utxos.filter { it.isReplayed() || (it.transactionHash to it.index) in unspent }
+        if (kept.size < info.utxos.size) {
+            Timber.w(
+                "Dropped %d of %d Zcash UTXOs the node reports spent",
+                info.utxos.size - kept.size,
+                info.utxos.size,
+            )
+        }
+        return info.copy(
+            address =
+                info.address.copy(
+                    balance = kept.sumOf { it.value },
+                    unspentOutputCount = kept.size,
+                ),
+            utxos = kept,
         )
     }
 

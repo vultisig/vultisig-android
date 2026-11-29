@@ -2,6 +2,7 @@ package com.vultisig.wallet.data.api
 
 import com.vultisig.wallet.data.api.models.ZcashBlockchainInfoResponse
 import com.vultisig.wallet.data.api.models.ZcashRpcRequest
+import com.vultisig.wallet.data.api.models.ZcashTxOutReply
 import com.vultisig.wallet.data.utils.bodyOrThrow
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -13,6 +14,12 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import timber.log.Timber
 
 interface ZcashApi {
@@ -31,6 +38,13 @@ interface ZcashApi {
      * signing time agrees, keeping MPC co-signers in sync.
      */
     suspend fun getConsensusBranchIdHex(): String?
+
+    /**
+     * Returns the subset of [outpoints] (txid to output index) the node reports as unspent, outputs
+     * spent by a mempool transaction counting as spent. Throws on any transport or RPC error, or a
+     * batch reply that does not answer every call exactly once.
+     */
+    suspend fun getUnspentOutpoints(outpoints: List<Pair<String, Int>>): Set<Pair<String, Int>>
 }
 
 internal class ZcashApiImpl
@@ -87,6 +101,48 @@ constructor(private val httpClient: HttpClient, private val timeSource: TimeSour
         }
     }
 
+    override suspend fun getUnspentOutpoints(
+        outpoints: List<Pair<String, Int>>
+    ): Set<Pair<String, Int>> =
+        outpoints.chunked(TX_OUT_BATCH_SIZE).flatMapTo(mutableSetOf()) { unspentIn(it) }
+
+    private suspend fun unspentIn(batch: List<Pair<String, Int>>): List<Pair<String, Int>> {
+        val replies =
+            httpClient
+                .post(BASE_URL) {
+                    header("Content-Type", "application/json")
+                    setBody(txOutBatchBody(batch))
+                }
+                .bodyOrThrow<List<ZcashTxOutReply>>()
+        val isUnspentById = mutableMapOf<Int, Boolean>()
+        for (reply in replies) {
+            reply.error?.let { error("Zcash gettxout failed: ${it.code} ${it.message}") }
+            val id = reply.id
+            check(id != null && id in batch.indices && id !in isUnspentById) {
+                "Zcash gettxout reply has an unmatched id: $id"
+            }
+            isUnspentById[id] = reply.result != null
+        }
+        return batch.filterIndexed { id, _ ->
+            checkNotNull(isUnspentById[id]) { "Zcash gettxout reply missing id $id" }
+        }
+    }
+
+    /** Mempool flag left at the node default, so a pending spend reads as spent. */
+    private fun txOutBatchBody(batch: List<Pair<String, Int>>): JsonArray = buildJsonArray {
+        batch.forEachIndexed { id, (txid, index) ->
+            addJsonObject {
+                put("jsonrpc", "1.0")
+                put("id", id)
+                put("method", "gettxout")
+                putJsonArray("params") {
+                    add(txid)
+                    add(index)
+                }
+            }
+        }
+    }
+
     /**
      * Reverses the byte order of a 4-byte (8 hex char) big-endian branch id into the little-endian
      * form WalletCore reads from the plan. Returns `null` for any input that is not exactly four
@@ -103,5 +159,8 @@ constructor(private val httpClient: HttpClient, private val timeSource: TimeSour
     companion object {
         private const val BASE_URL = "https://api.vultisig.com/zcash/"
         private val CACHE_TTL = 1.hours
+
+        // The proxy serves a 500-call batch and fails at 1000; 100 keeps well under that.
+        private const val TX_OUT_BATCH_SIZE = 100
     }
 }

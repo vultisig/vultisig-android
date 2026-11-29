@@ -49,6 +49,8 @@ class BlockChairApiBodyReadTest {
             json = json,
             httpClient = MockHttpClient.respondingWith(HttpStatusCode.OK, body, json),
             utxoStatusResponseSerializer = UTXOStatusResponseSerializerImpl(json),
+            zcashApi = UnusedZcashApi,
+            utxoInFlightRepository = NoInFlight,
             timeSource = TimeSource.Monotonic,
         )
 
@@ -109,6 +111,8 @@ class BlockChairApiBodyReadTest {
                 json = json,
                 httpClient = MockHttpClient.respondingWith(HttpStatusCode.Forbidden, ""),
                 utxoStatusResponseSerializer = UTXOStatusResponseSerializerImpl(json),
+                zcashApi = UnusedZcashApi,
+                utxoInFlightRepository = NoInFlight,
                 timeSource = TimeSource.Monotonic,
             )
 

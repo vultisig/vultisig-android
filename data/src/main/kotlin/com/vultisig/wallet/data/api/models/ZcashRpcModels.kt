@@ -17,3 +17,16 @@ internal data class ZcashBlockchainInfoResponse(val result: ZcashBlockchainInfoR
 
 @Serializable
 internal data class ZcashConsensus(val chaintip: String? = null, val nextblock: String? = null)
+
+/** One reply in a `gettxout` batch. A `null` result with no error means the output is spent. */
+@Serializable
+internal data class ZcashTxOutReply(
+    val id: Int? = null,
+    val result: ZcashTxOut? = null,
+    val error: ZcashRpcError? = null,
+)
+
+/** An unspent output. `value` is required only so a non-object result fails to decode. */
+@Serializable internal data class ZcashTxOut(val value: Double)
+
+@Serializable internal data class ZcashRpcError(val code: Int, val message: String)

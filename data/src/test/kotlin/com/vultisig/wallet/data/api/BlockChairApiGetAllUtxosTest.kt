@@ -73,6 +73,8 @@ class BlockChairApiGetAllUtxosTest {
                 json = json,
                 httpClient = client,
                 utxoStatusResponseSerializer = UTXOStatusResponseSerializerImpl(json),
+                zcashApi = UnusedZcashApi,
+                utxoInFlightRepository = NoInFlight,
                 timeSource = TimeSource.Monotonic,
             )
         return api to requestedOffsets
