@@ -1,5 +1,6 @@
 package com.vultisig.wallet.data.api.models
 
+import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -18,11 +19,14 @@ internal data class ZcashBlockchainInfoResponse(val result: ZcashBlockchainInfoR
 @Serializable
 internal data class ZcashConsensus(val chaintip: String? = null, val nextblock: String? = null)
 
-/** One reply in a `gettxout` batch. A `null` result with no error means the output is spent. */
+/**
+ * One reply in a `gettxout` batch. An explicit `null` result with no error means the output is
+ * spent; `result` is required so a reply that omits it fails to decode instead of reading as spent.
+ */
 @Serializable
 internal data class ZcashTxOutReply(
     val id: Int? = null,
-    val result: ZcashTxOut? = null,
+    @Required val result: ZcashTxOut? = null,
     val error: ZcashRpcError? = null,
 )
 

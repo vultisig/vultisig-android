@@ -221,7 +221,7 @@ class ZcashApiTest {
                 """[{"result":{"value":1.0},"id":0},{"result":null,"id":2}]""",
                 """[{"result":null,"id":0},{"result":null,"id":1},{"result":{"value":1.0},"id":2}]""",
                 """[{"result":{"value":1.0},"id":0},{"result":null}]""",
-                """[{"result":null,"id":0},{"error":{"code":-8,"message":"bad"},"id":1}]""",
+                """[{"result":null,"id":0},{"result":null,"error":{"code":-8,"message":"bad"},"id":1}]""",
             ]
     )
     fun `getUnspentOutpoints throws on a missing, duplicate, unknown or failed reply`(
@@ -239,6 +239,15 @@ class ZcashApiTest {
             runBlocking {
                 replyingWith("""[{"result":null,"id":0},{"result":$result,"id":1}]""")
                     .getUnspentOutpoints(outpoints)
+            }
+        }
+    }
+
+    @Test
+    fun `getUnspentOutpoints throws on a reply without a result instead of reading it spent`() {
+        shouldThrow<NetworkException> {
+            runBlocking {
+                replyingWith("""[{"result":null,"id":0},{"id":1}]""").getUnspentOutpoints(outpoints)
             }
         }
     }
