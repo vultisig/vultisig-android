@@ -138,6 +138,27 @@ internal class JoinSwapNativeDiscountTest {
         val swap = tx.transactionTypeUiModel as TransactionTypeUiModel.Swap
         // #6212: the co-signer shows where funds land, read from the bytes it is about to sign.
         swap.swapTransactionUiModel.payoutAddress shouldBe "0xpayout"
+        // The vault lookup fails on this relaxed mock; the destination coin's address stands in,
+        // so a memo naming another address still reads as the custom recipient it is.
+        swap.swapTransactionUiModel.externalRecipient shouldBe "0xpayout"
+    }
+
+    @Test
+    fun `does not flag the vault's own address when the vault lookup fails`() = runTest {
+        stub(SwapProvider.THORCHAIN, vultBps = 0)
+
+        val tx =
+            builder()
+                .build(
+                    payload(memo = "=:ETH.ETH:${eth.address}"),
+                    SwapPayload.ThorChain(thorPayload),
+                    vault,
+                    AppCurrency.USD,
+                )
+
+        val swap = tx.transactionTypeUiModel as TransactionTypeUiModel.Swap
+        swap.swapTransactionUiModel.payoutAddress shouldBe eth.address
+        swap.swapTransactionUiModel.externalRecipient shouldBe null
     }
 
     @Test

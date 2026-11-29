@@ -51,6 +51,7 @@ import com.vultisig.wallet.ui.models.swap.formatAffiliatePercent
 import com.vultisig.wallet.ui.models.swap.formatPriceImpact
 import com.vultisig.wallet.ui.models.swap.formatSwapKitProviderLabel
 import com.vultisig.wallet.ui.models.swap.hasSwapNetworkFeeCeiling
+import com.vultisig.wallet.ui.models.swap.parseThorchainMemoDestination
 import com.vultisig.wallet.ui.models.swap.resolveExternalSwapRecipient
 import com.vultisig.wallet.ui.models.swap.resolveSwapPayoutAddress
 import com.vultisig.wallet.ui.models.swap.signedLimitOrder
@@ -184,20 +185,32 @@ constructor(
                 else -> provider
             }
 
+        // The vault's own address on the destination chain, read once so the custom-recipient
+        // check and the payout row compare against the same value. A failed lookup falls back to
+        // the payload's destination coin, which the initiator filled with that same address.
+        val vaultDstAddress =
+            runCatching { chainAccountAddressRepository.getAddress(dstToken, vault).first }
+                .getOrNull()
+                .orEmpty()
+                .ifBlank { dstToken.address }
         // Surface a custom recipient on the cosigner's verify screen too — null for routes that
         // don't carry one (#4858 review). Reused across the provider branches below.
-        val externalRecipient = resolveExternalRecipient(payload, swapPayload, dstToken, vault)
-        // Where the output lands, so the co-signer names it as the initiator does (#6212).
+        val externalRecipient =
+            resolveExternalRecipient(payload, swapPayload, dstToken.chain, vaultDstAddress)
+        // Where the output lands, so the co-signer names it as the initiator does (#6212). A
+        // SwapKit route takes its recipient at quote time and the payload does not carry it, so
+        // the co-signer cannot tell the vault's own address from a custom one: no row rather than
+        // a vault address the swap may not pay.
         val payoutAddress =
-            resolveSwapPayoutAddress(
-                memo = payload.memo,
-                externalRecipient = externalRecipient,
-                vaultDestinationAddress =
-                    runCatching { chainAccountAddressRepository.getAddress(dstToken, vault).first }
-                        .getOrNull()
-                        .orEmpty()
-                        .ifBlank { dstToken.address },
-            )
+            if (isSwapKitRoute(swapPayload) && parseThorchainMemoDestination(payload.memo) == null) {
+                null
+            } else {
+                resolveSwapPayoutAddress(
+                    memo = payload.memo,
+                    externalRecipient = externalRecipient,
+                    vaultDestinationAddress = vaultDstAddress,
+                )
+            }
 
         return when (swapPayload) {
             is SwapPayload.EVM -> {
@@ -840,26 +853,38 @@ constructor(
      * review, #4972). Only the native protocols (THORChain / Maya) carry it, as the swap memo's
      * `destination` segment; a value matching the vault's own destination address is the normal
      * case, so only a differing address is surfaced. Parsing and the chain-aware own-address
-     * comparison are delegated to the unit-tested [resolveExternalSwapRecipient]. Returns null when
-     * it can't be determined (EVM aggregators bake the vault address into calldata; SwapKit's route
-     * isn't recoverable here).
+     * comparison are delegated to the unit-tested [resolveExternalSwapRecipient]. When the vault's
+     * own address is unknown, the memo's destination is treated as custom, so it keeps its warning
+     * rather than reading as the vault's. Returns null when it can't be determined (EVM aggregators
+     * bake the vault address into calldata; SwapKit's route isn't recoverable here).
      */
-    private suspend fun resolveExternalRecipient(
+    private fun resolveExternalRecipient(
         payload: KeysignPayload,
         swapPayload: SwapPayload,
-        dstToken: Coin,
-        vault: Vault,
+        destinationChain: Chain,
+        vaultDstAddress: String,
     ): String? {
         if (swapPayload !is SwapPayload.ThorChain && swapPayload !is SwapPayload.MayaChain) {
             return null
         }
-        val vaultDstAddress =
-            runCatching { chainAccountAddressRepository.getAddress(dstToken, vault).first }
-                .getOrNull() ?: return null
+        if (vaultDstAddress.isBlank()) return parseThorchainMemoDestination(payload.memo)
         return resolveExternalSwapRecipient(
             memo = payload.memo,
-            destinationChain = dstToken.chain,
+            destinationChain = destinationChain,
             vaultDestinationAddress = vaultDstAddress,
         )
     }
+
+    /**
+     * A swap SwapKit routes, either on its own payload or on the EVM envelope its EVM and Solana
+     * routes ride. A custom recipient is honoured only by THORChain, Maya and SwapKit, and SwapKit
+     * is the one whose recipient never reaches the keysign payload.
+     */
+    private fun isSwapKitRoute(swapPayload: SwapPayload): Boolean =
+        when (swapPayload) {
+            is SwapPayload.SwapKit -> true
+            is SwapPayload.EVM ->
+                swapProviderFromWireId(swapPayload.data.provider) == SwapProvider.SWAPKIT
+            else -> false
+        }
 }
