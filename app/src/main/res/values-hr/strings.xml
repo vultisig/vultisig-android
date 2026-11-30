@@ -118,6 +118,11 @@
     <string name="vault_detail_screen_mldsa_key_copied">MLDSA ključ kopiran</string>
     <string name="welcome_screen_skip">Preskoči</string>
     <string name="keysign_screen_preparing_vault">Priprema trezora…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="one">Potpisivanje %1$d ulaza. To traje dulje nego obično.</item>
+        <item quantity="few">Potpisivanje %1$d ulaza. To traje dulje nego obično.</item>
+        <item quantity="other">Potpisivanje %1$d ulaza. To traje dulje nego obično.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">Otkriveno je da se uređaj „%1$s“ u ovoj sesiji potpisivanja ponaša zlonamjerno. Nemojte ga više koristiti za potpisivanje.</string>
     <string name="vault_settings_delete_vault_caution1">Svjestan sam da će trezor biti trajno izbrisan</string>
     <string name="vault_settings_delete_vault_caution2">Svjestan sam da mogu izgubiti sredstva</string>
@@ -772,6 +777,7 @@
     <string name="swapkit_error_server">Pogreška SwapKit poslužitelja (HTTP %1$d)</string>
     <string name="sign_message_continue">Nastavi</string>
     <string name="sign_message_unsupported_evm_format">Nepodržani format poruke. Mogu se potpisati samo personal_sign s valjanim EIP-191 omotom i eth_signTypedData_v4.</string>
+    <string name="sign_message_unsupported_bitcoin_format">Nepodržani format poruke. Može se potpisati samo valjana BIP-137 Bitcoin potpisana poruka.</string>
     <string name="hint_signing_method">Metoda potpisivanja</string>
     <string name="verify_sign_message_signing_method" >Metoda potpisivanja</string>
     <string name="signing_error_transaction_timeout">Vrijeme transakcije je isteklo zbog sporog potpisivanja. Pokušajte ponovno.</string>
@@ -928,8 +934,8 @@
     <string name="backup_banner_title">Zatražite potpuno skrbništvo nad trezorom</string>
     <string name="referral_rewards_banner_caption">Ne propustite nagrade</string>
     <string name="referral_rewards_banner_title">Dodajte svoj kod preporuke</string>
-    <string name="kamino_banner_caption">Novo na Solani</string>
-    <string name="kamino_banner_title">Počnite zarađivati uz Kamino</string>
+    <string name="kamino_banner_caption">Uz Kamino</string>
+    <string name="kamino_banner_title">Neka neiskorišteni USDC radi za vas</string>
     <string name="vault_detail_vault_info">Informacije o trezoru</string>
     <string name="vault_details_keys">ključevi</string>
     <string name="verify_send_send_overview">Pregled slanja</string>
@@ -1414,6 +1420,8 @@
     <string name="substrate_dapp_transaction">%1$s transakcija</string>
     <string name="substrate_call_index">Poziv %1$s</string>
     <string name="cosmos_sign_direct_transaction">%1$s transakcija</string>
+    <string name="cosmos_transaction_not_fully_summarized">Dio ove transakcije nije ovdje sažet. Prije potpisivanja pregledajte sve detalje u nastavku.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (neprovjereni token)</string>
     <string name="substrate_signer_payload">Payload potpisnika</string>
     <string name="substrate_field_call_data">Podaci poziva</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1535,6 +1543,8 @@
     <string name="transaction_history_detail_network">Mreža</string>
     <string name="transaction_history_detail_provider">Pružatelj</string>
     <string name="view_on_explorer">Pregled u istraživaču</string>
+    <string name="transaction_history_copy_link">Kopiraj poveznicu</string>
+    <string name="transaction_history_link_copied">Poveznica kopirana</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Unesite svoju frazu za oporavak</string>
@@ -1936,4 +1946,10 @@
     <string name="market_widget_configure_results">Rezultati</string>
     <string name="market_widget_configure_no_results">Nije pronađena nijedna kriptovaluta</string>
     <string name="market_widget_configure_search_failed">Pretraživanje nije uspjelo. Provjerite vezu i pokušajte ponovno.</string>
+    <string name="rewards_payout">Isplata nagrada</string>
+    <string name="rewards_payout_description">Primi dio nagrada od bonda kao isplatu u RUNE.</string>
+    <string name="payout_asset">Imovina isplate</string>
+    <string name="payout_percentage">Postotak isplate</string>
+    <string name="rewards_payout_caption">%1$d%% tvojih nagrada od bonda se isplaćuje. Ostatak se dodaje tvom vezanom iznosu.</string>
+    <string name="rewards_payout_caption_none">Sve tvoje nagrade od bonda dodaju se tvom vezanom iznosu.</string>
 </resources>

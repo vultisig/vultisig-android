@@ -306,6 +306,9 @@
 
     <!-- Keysign Screen -->
     <string name="keysign_screen_preparing_vault">准备保险库…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="other">正在签署 %1$d 个输入。这比平时需要更长时间。</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">检测到此签名会话中的设备“%1$s”存在恶意行为。请勿再使用该设备进行签名。</string>
 
     <!-- Camera Bind Error -->
@@ -1026,6 +1029,7 @@
     <!-- Sign Message -->
     <string name="sign_message_continue">继续</string>
     <string name="sign_message_unsupported_evm_format">不支持的消息格式。仅支持带有有效 EIP-191 封装的 personal_sign，以及 eth_signTypedData_v4。</string>
+    <string name="sign_message_unsupported_bitcoin_format">不支持的消息格式。仅支持有效的 BIP-137 Bitcoin 签名消息。</string>
 
     <!-- Address Book -->
     <string name="address_book_empty_description">将所有重要地址整理在一个地方。</string>
@@ -1326,8 +1330,8 @@
     <string name="backup_banner_title">申请完整保管您的保险库</string>
     <string name="referral_rewards_banner_caption">不要错过奖励</string>
     <string name="referral_rewards_banner_title">添加您的推荐代码</string>
-    <string name="kamino_banner_caption">Solana 新功能</string>
-    <string name="kamino_banner_title">通过 Kamino 开始赚取收益</string>
+    <string name="kamino_banner_caption">借助 Kamino</string>
+    <string name="kamino_banner_title">让闲置的 USDC 发挥作用</string>
     <string name="rename_vault_screen_rename_vault">改名</string>
     <string name="custom_token_screen_finding_token">查找代币</string>
     <string name="retry">重试</string>
@@ -1740,6 +1744,8 @@
     <string name="substrate_dapp_transaction">%1$s 交易</string>
     <string name="substrate_call_index">调用 %1$s</string>
     <string name="cosmos_sign_direct_transaction">%1$s 交易</string>
+    <string name="cosmos_transaction_not_fully_summarized">此交易的部分内容未在此处汇总。签名前请查看下方的完整详情。</string>
+    <string name="cosmos_amount_unverified_denom">%1$s（未验证的代币）</string>
     <string name="substrate_signer_payload">签名者负载</string>
     <string name="substrate_field_call_data">调用数据</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1859,6 +1865,8 @@
     <string name="transaction_history_detail_network">网络</string>
     <string name="transaction_history_detail_provider">提供商</string>
     <string name="view_on_explorer">在浏览器中查看</string>
+    <string name="transaction_history_copy_link">复制链接</string>
+    <string name="transaction_history_link_copied">链接已复制</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">输入您的助记词</string>
@@ -2247,4 +2255,10 @@
     <string name="market_widget_configure_results">搜索结果</string>
     <string name="market_widget_configure_no_results">未找到加密货币</string>
     <string name="market_widget_configure_search_failed">搜索失败。请检查网络连接后重试。</string>
+    <string name="rewards_payout">奖励发放</string>
+    <string name="rewards_payout_description">将部分绑定奖励以 RUNE 形式发放给你。</string>
+    <string name="payout_asset">发放资产</string>
+    <string name="payout_percentage">发放比例</string>
+    <string name="rewards_payout_caption">%1$d%% 的绑定奖励将被发放，其余部分将加回到你的绑定金额中。</string>
+    <string name="rewards_payout_caption_none">所有绑定奖励都将加回到你的绑定金额中。</string>
 </resources>

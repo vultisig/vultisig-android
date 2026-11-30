@@ -260,6 +260,9 @@
     <string name="vault_detail_screen_mldsa_key_copied">MLDSA 키 복사됨</string>
     <string name="welcome_screen_skip">건너뛰기</string>
     <string name="keysign_screen_preparing_vault">볼트 준비 중…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="other">입력값 %1$d개 서명 중. 평소보다 시간이 더 걸립니다.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">이 keysign 세션의 기기 \"%1$s\"가 악의적으로 동작한 것이 감지되었습니다. 다시는 서명에 사용하지 마세요.</string>
     <string name="vault_settings_delete_vault_caution1">볼트가 영구적으로 삭제된다는 것을 알고 있습니다</string>
     <string name="vault_settings_delete_vault_caution2">자금을 잃을 수 있다는 것을 알고 있습니다</string>
@@ -1112,6 +1115,7 @@
     <string name="swapkit_error_server">SwapKit 서버 오류 (HTTP %1$d)</string>
     <string name="sign_message_continue">계속</string>
     <string name="sign_message_unsupported_evm_format">지원되지 않는 메시지 형식입니다. 유효한 EIP-191 봉투의 personal_sign과 eth_signTypedData_v4만 서명할 수 있습니다.</string>
+    <string name="sign_message_unsupported_bitcoin_format">지원되지 않는 메시지 형식입니다. 유효한 BIP-137 Bitcoin 서명 메시지만 서명할 수 있습니다.</string>
     <string name="address_book_empty_description">모든 중요한 주소를 한곳에서 관리하세요.</string>
     <string name="address_book_empty_title">주소록이 비어 있습니다</string>
     <string name="check_updates_settings_title">업데이트 확인</string>
@@ -1259,8 +1263,8 @@
     <string name="backup_banner_title">볼트의 완전한 소유권을 요청하세요</string>
     <string name="referral_rewards_banner_caption">보상을 놓치지 마세요</string>
     <string name="referral_rewards_banner_title">추천 코드를 추가하세요</string>
-    <string name="kamino_banner_caption">솔라나 신규</string>
-    <string name="kamino_banner_title">Kamino로 수익을 시작하세요</string>
+    <string name="kamino_banner_caption">Kamino와 함께</string>
+    <string name="kamino_banner_title">잠자는 USDC를 굴려보세요</string>
     <string name="home_display">홈 화면 표시</string>
     <string name="home_display_separate_title">지갑과 DeFi 분리</string>
     <string name="home_display_separate_description">지갑 탭에는 지갑 잔액만, DeFi 탭에는 DeFi 잔액이 표시됩니다.</string>
@@ -1438,6 +1442,8 @@
     <string name="substrate_dapp_transaction">%1$s 거래</string>
     <string name="substrate_call_index">호출 %1$s</string>
     <string name="cosmos_sign_direct_transaction">%1$s 거래</string>
+    <string name="cosmos_transaction_not_fully_summarized">이 거래의 일부는 여기에 요약되어 있지 않습니다. 서명하기 전에 아래의 전체 세부 정보를 검토하세요.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (확인되지 않은 토큰)</string>
     <string name="substrate_signer_payload">서명자 페이로드</string>
     <string name="substrate_field_call_data">호출 데이터</string>
     <string name="substrate_field_nonce">논스</string>
@@ -1557,6 +1563,8 @@
     <string name="transaction_history_detail_network">네트워크</string>
     <string name="transaction_history_detail_provider">제공자</string>
     <string name="view_on_explorer">Explorer에서 보기</string>
+    <string name="transaction_history_copy_link">링크 복사</string>
+    <string name="transaction_history_link_copied">링크가 복사됨</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">시드 구문 입력</string>
@@ -1940,4 +1948,10 @@
     <string name="market_widget_configure_results">검색 결과</string>
     <string name="market_widget_configure_no_results">암호화폐를 찾을 수 없습니다</string>
     <string name="market_widget_configure_search_failed">검색에 실패했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="rewards_payout">보상 지급</string>
+    <string name="rewards_payout_description">본드 보상의 일부를 RUNE으로 지급받으세요.</string>
+    <string name="payout_asset">지급 자산</string>
+    <string name="payout_percentage">지급 비율</string>
+    <string name="rewards_payout_caption">본드 보상의 %1$d%%가 지급됩니다. 나머지는 본드 금액에 다시 추가됩니다.</string>
+    <string name="rewards_payout_caption_none">본드 보상 전액이 본드 금액에 다시 추가됩니다.</string>
 </resources>

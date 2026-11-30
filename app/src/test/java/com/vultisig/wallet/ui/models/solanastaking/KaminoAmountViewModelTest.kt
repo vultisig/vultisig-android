@@ -8,8 +8,10 @@ import com.vultisig.wallet.data.api.KaminoApi
 import com.vultisig.wallet.data.api.KaminoUserPositionJson
 import com.vultisig.wallet.data.api.KaminoVaultMetricsJson
 import com.vultisig.wallet.data.api.KaminoVaultStateJson
+import com.vultisig.wallet.data.api.SolanaAccountOwnership
 import com.vultisig.wallet.data.api.SolanaApi
 import com.vultisig.wallet.data.blockchain.solana.kamino.BuildKaminoKeysignPayloadUseCase
+import com.vultisig.wallet.data.blockchain.solana.kamino.FARM_USER_STATE_DATA_LENGTH
 import com.vultisig.wallet.data.blockchain.solana.kamino.KaminoRentReserve
 import com.vultisig.wallet.data.blockchain.solana.kamino.KaminoVaultRegistry
 import com.vultisig.wallet.data.blockchain.solana.kamino.KaminoWithdrawEligibility
@@ -94,7 +96,16 @@ internal class KaminoAmountViewModelTest {
 
         // 165-byte SPL token account rent-exempt reserve, the real mainnet figure.
         coEvery { solanaApi.getMinimumBalanceForRentExemption() } returns BigInteger("2039280")
+        // Deliberately not the pinned fallback, so a figure below that matches only when the live
+        // read was used.
+        coEvery {
+            solanaApi.getMinimumBalanceForRentExemption(FARM_USER_STATE_DATA_LENGTH)
+        } returns BigInteger(FARM_USER_STATE_RENT)
+        coEvery { solanaApi.getMinimumBalanceForRentExemption(0) } returns
+            BigInteger(WALLET_RENT_MINIMUM)
         coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns (null to false)
+        // A wallet that never deposited: no farms UserState, so a deposit opens one.
+        coEvery { solanaApi.getAccountOwnership(any()) } returns SolanaAccountOwnership.Missing
         coEvery { solanaApi.getMedianPriorityFee(any()) } returns KAMINO_UNIT_PRICE
         coEvery { vaultRepository.get(VAULT_ID) } returns VAULT
         coEvery { chainAccountAddressRepository.getAddress(Chain.Solana, VAULT) } returns
@@ -160,7 +171,7 @@ internal class KaminoAmountViewModelTest {
             buildKeysignPayload = buildKeysignPayload,
             // The real reserve over the same stubbed APIs: it is the rent arithmetic these tests
             // assert on, and it now runs on the co-signing device too.
-            rentReserve = KaminoRentReserve(solanaApi, kaminoApi),
+            rentReserve = KaminoRentReserve(solanaApi),
             depositTransactionRepository = depositTransactionRepository,
             navigator = navigator,
         )
@@ -190,18 +201,44 @@ internal class KaminoAmountViewModelTest {
     }
 
     /** A position large enough to withdraw from, with a readable rate. */
-    private fun givenPosition(shares: String = "1000000000") {
+    private fun givenPosition(
+        shares: String = "1000000000",
+        vaultAddress: String = STEAKHOUSE.address,
+    ) {
         coEvery { kaminoApi.getUserPositions(WALLET) } returns
             listOf(
                 KaminoUserPositionJson(
-                    vaultAddress = STEAKHOUSE.address,
+                    vaultAddress = vaultAddress,
                     stakedShares = "0",
                     unstakedShares = shares,
                     totalShares = shares,
                 )
             )
-        coEvery { kaminoApi.getVaultMetrics(STEAKHOUSE.address) } returns
+        coEvery { kaminoApi.getVaultMetrics(vaultAddress) } returns
             KaminoVaultMetricsJson(tokensPerShare = "1.0544278224860290217")
+    }
+
+    /** The wallet's farms UserState for the Steakhouse farm is already on-chain. */
+    private fun givenFarmUserState(ownership: SolanaAccountOwnership) {
+        coEvery { solanaApi.getAccountOwnership(STEAKHOUSE_USER_STATE) } returns ownership
+    }
+
+    /** The wrapped-SOL vault, whose withdraw pays SOL back into the fee-paying wallet. */
+    private fun givenSolVault() {
+        coEvery { kaminoApi.getVaultState(any()) } returns
+            KaminoVaultStateJson(
+                address = ALLEZ.address,
+                state =
+                    KaminoVaultStateJson.State(
+                        name = "Allez SOL",
+                        tokenMint = ALLEZ.tokenMint,
+                        tokenDecimals = 9,
+                        sharesMint = ALLEZ.sharesMint,
+                        sharesDecimals = 6,
+                        minDepositAmount = "10000000",
+                        minWithdrawAmount = "1000",
+                    ),
+            )
     }
 
     private fun givenBuiltPayload(): io.mockk.CapturingSlot<DepositTransaction> {
@@ -369,6 +406,32 @@ internal class KaminoAmountViewModelTest {
         // 1 SOL less base fee (1,000,000), priority fee (1,000,000 µlamports x 350,000 CU =
         // 350,000), two token-account rents (2,039,280 each) and farm UserState rent (6,299,080).
         assertEquals(0, BigDecimal("0.98827236").compareTo(available))
+    }
+
+    @Test
+    fun `a failed farm rent read reserves the measured minimum instead`() = runTest {
+        coEvery {
+            solanaApi.getMinimumBalanceForRentExemption(FARM_USER_STATE_DATA_LENGTH)
+        } returns BigInteger.ZERO
+        coEvery { balanceRepository.getTokenValue(any(), any()) } returns
+            flowOf(TokenValue(value = BigInteger("1000000000"), token = COIN))
+        coEvery { kaminoApi.getVaultState(any()) } returns
+            KaminoVaultStateJson(
+                address = ALLEZ.address,
+                state =
+                    KaminoVaultStateJson.State(
+                        name = "Allez SOL",
+                        tokenMint = ALLEZ.tokenMint,
+                        tokenDecimals = 9,
+                        sharesMint = ALLEZ.sharesMint,
+                        sharesDecimals = 6,
+                    ),
+            )
+
+        val available = viewModel(vaultAddress = ALLEZ.address).state.value.available
+
+        // As above, with the pinned 5,323,840 in place of the farm UserState read.
+        assertEquals(0, BigDecimal("0.9892476").compareTo(available))
     }
 
     @Test
@@ -758,7 +821,29 @@ internal class KaminoAmountViewModelTest {
         coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
     }
 
-    /** 5,000 signature fee + 320,000 priority + 2,039,280 share account + 6,299,080 user-state. */
+    /**
+     * Paying every fee and rent but ending one lamport under the wallet's rent-exempt minimum is a
+     * transaction the runtime refuses, so the form refuses it before the ceremony.
+     */
+    @Test
+    fun `a USDC deposit that would leave the wallet under its rent-exempt minimum is refused`() =
+        runTest {
+            givenTokenBalance("2500000000")
+            givenSolBalance((BigInteger(FIRST_DEPOSIT_LAMPORTS) - BigInteger.ONE).toString())
+
+            val vm = viewModel()
+            vm.amountFieldState.setTextAndPlaceCursorAtEnd("100")
+            vm.submit()
+
+            vm.state.value.error.shouldBeInstanceOf<UiText.FormattedText>().resId shouldBe
+                R.string.insufficient_native_token
+            coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
+        }
+
+    /**
+     * 5,000 signature fee + 320,000 priority + 2,039,280 share account + 6,299,080 user-state +
+     * 650,240 the wallet must keep.
+     */
     @Test
     fun `a USDC deposit goes through on a wallet holding exactly what it costs`() = runTest {
         givenTokenBalance("2500000000")
@@ -776,15 +861,18 @@ internal class KaminoAmountViewModelTest {
     /**
      * `createIdempotent` charges nothing for an account that already exists, and Kamino does not
      * re-create a user-state it finds. Charging the rent anyway would refuse a redeposit the wallet
-     * can comfortably afford.
+     * can comfortably afford. The wallet holds the fee plus the minimum it must keep, far short of
+     * any account's rent.
      */
     @Test
     fun `a redeposit is not charged rent for the accounts it already has`() = runTest {
         givenTokenBalance("2500000000")
-        givenSolBalance(FEE_ONLY_LAMPORTS)
+        val feePlusMinimum = BigInteger(FEE_ONLY_LAMPORTS) + BigInteger(WALLET_RENT_MINIMUM)
+        givenSolBalance(feePlusMinimum.toString())
         coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
             ("existing-account" to true)
         givenPosition()
+        givenFarmUserState(SolanaAccountOwnership.Owned(KaminoVaultRegistry.FARMS_PROGRAM_ID))
         val captured = givenBuiltPayload()
 
         val vm = viewModel()
@@ -793,6 +881,84 @@ internal class KaminoAmountViewModelTest {
 
         vm.state.value.error.shouldBeNull()
         captured.captured.operation shouldBe OPERATION_KAMINO_DEPOSIT
+    }
+
+    /**
+     * A wallet that fully withdrew has no position left, but it still owns its farms UserState —
+     * nothing in a withdraw closes it, and Kamino's deposit for such a wallet carries no
+     * `farms::initialize_user` (checked on mainnet). Inferring the account from the position
+     * reserved its 5.3M-lamport rent anyway and refused a deposit that would land (#6182).
+     */
+    @Test
+    fun `a returning depositor is not charged farm rent for the UserState it kept`() = runTest {
+        givenTokenBalance("2500000000")
+        val feePlusMinimum = BigInteger(FEE_ONLY_LAMPORTS) + BigInteger(WALLET_RENT_MINIMUM)
+        givenSolBalance(feePlusMinimum.toString())
+        coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
+            ("existing-account" to true)
+        coEvery { kaminoApi.getUserPositions(WALLET) } returns emptyList()
+        givenFarmUserState(SolanaAccountOwnership.Owned(KaminoVaultRegistry.FARMS_PROGRAM_ID))
+        val captured = givenBuiltPayload()
+
+        val vm = viewModel()
+        vm.amountFieldState.setTextAndPlaceCursorAtEnd("100")
+        vm.submit()
+
+        vm.state.value.error.shouldBeNull()
+        captured.captured.operation shouldBe OPERATION_KAMINO_DEPOSIT
+    }
+
+    /**
+     * A position is no proof the account exists either: the rent follows the account, so an
+     * active position whose UserState is missing still pays for `initialize_user`.
+     */
+    @Test
+    fun `a missing farm UserState is charged its rent whatever the position says`() = runTest {
+        givenTokenBalance("2500000000")
+        val feePlusMinimum = BigInteger(FEE_ONLY_LAMPORTS) + BigInteger(WALLET_RENT_MINIMUM)
+        givenSolBalance(feePlusMinimum.toString())
+        coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
+            ("existing-account" to true)
+        givenPosition()
+        givenFarmUserState(SolanaAccountOwnership.Missing)
+
+        val vm = viewModel()
+        vm.amountFieldState.setTextAndPlaceCursorAtEnd("100")
+        vm.submit()
+
+        vm.state.value.error.shouldBeInstanceOf<UiText.FormattedText>().resId shouldBe
+            R.string.insufficient_native_token
+        coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
+    }
+
+    /**
+     * An unanswered read is not a "yes": reserving one rent too many costs a refusal the user can
+     * retry, while waiving one the transaction needs costs a whole ceremony. The same holds for an
+     * account at that address the farms program does not own — it is not the UserState Kamino reads.
+     */
+    @Test
+    fun `an unreadable or foreign farm UserState is charged its rent`() = runTest {
+        for (ownership in
+            listOf(
+                SolanaAccountOwnership.Unavailable,
+                SolanaAccountOwnership.Owned("11111111111111111111111111111111"),
+            )) {
+            givenTokenBalance("2500000000")
+            val feePlusMinimum = BigInteger(FEE_ONLY_LAMPORTS) + BigInteger(WALLET_RENT_MINIMUM)
+            givenSolBalance(feePlusMinimum.toString())
+            coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
+                ("existing-account" to true)
+            givenPosition()
+            givenFarmUserState(ownership)
+
+            val vm = viewModel()
+            vm.amountFieldState.setTextAndPlaceCursorAtEnd("100")
+            vm.submit()
+
+            vm.state.value.error.shouldBeInstanceOf<UiText.FormattedText>().resId shouldBe
+                R.string.insufficient_native_token
+        }
+        coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
     }
 
     /**
@@ -822,15 +988,82 @@ internal class KaminoAmountViewModelTest {
      * 5,000, so it leaves exactly 995,000 lamports of padding behind. Demanding the padded
      * 1,400,000 back stranded that position: the withdraw that exits it costs 405,000 and could
      * only be started by funding SOL from outside the app.
+     *
+     * Not held to the wallet's rent-exempt minimum either: the withdraw pays SOL back into the same
+     * wallet, so the 995,000 − 405,000 = 590,000 it would leave short of that minimum is topped up
+     * by the payout itself.
      */
     @Test
-    fun `a withdraw is affordable on the padding a Max deposit leaves, not on the quoted fee`() =
+    fun `a SOL-vault withdraw is affordable on the padding a Max deposit leaves`() = runTest {
+        givenSolVault()
+        givenTokenBalance("0")
+        givenSolBalance(MAX_DEPOSIT_LEFTOVER_LAMPORTS)
+        givenPosition(vaultAddress = ALLEZ.address)
+        // The accounts a withdraw would otherwise open are already the wallet's, which is what
+        // makes its whole cost the fee.
+        coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
+            ("existing-account" to true)
+        val captured = givenBuiltPayload()
+
+        val vm = viewModel(vaultAddress = ALLEZ.address, isWithdraw = true)
+        vm.amountFieldState.setTextAndPlaceCursorAtEnd("0.01")
+        vm.submit()
+
+        vm.state.value.error.shouldBeNull()
+        captured.captured.operation shouldBe OPERATION_KAMINO_WITHDRAW
+    }
+
+    /** 5,000 signature fee + the 400,000-unit withdraw priority fee, and no rent to pay. */
+    @Test
+    fun `a SOL-vault withdraw is refused one lamport below what the chain charges for it`() =
+        runTest {
+            givenSolVault()
+            givenTokenBalance("0")
+            givenSolBalance("404999")
+            givenPosition(vaultAddress = ALLEZ.address)
+            coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
+                ("existing-account" to true)
+
+            val vm = viewModel(vaultAddress = ALLEZ.address, isWithdraw = true)
+            vm.amountFieldState.setTextAndPlaceCursorAtEnd("0.01")
+            vm.submit()
+
+            vm.state.value.error.shouldBeInstanceOf<UiText.FormattedText>().resId shouldBe
+                R.string.insufficient_native_token
+            coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
+        }
+
+    /**
+     * A token-vault withdraw only pays SOL out, so the runtime holds the fee payer to its
+     * rent-exempt minimum: the same Max-deposit padding that exits a SOL position would end this
+     * wallet at 590,000 lamports and fail at broadcast with `InsufficientFundsForRent` (#6181).
+     */
+    @Test
+    fun `a USDC withdraw that would leave the wallet under its rent-exempt minimum is refused`() =
         runTest {
             givenTokenBalance("0")
-            givenSolBalance(MAX_DEPOSIT_LEFTOVER_LAMPORTS)
+            // 405,000 fee + 650,240 minimum, less one lamport.
+            givenSolBalance("1055239")
             givenPosition()
-            // The accounts a withdraw would otherwise open are already the wallet's, which is what
-            // makes its whole cost the fee.
+            coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
+                ("existing-account" to true)
+
+            val vm = viewModel(isWithdraw = true)
+            vm.amountFieldState.setTextAndPlaceCursorAtEnd("1")
+            vm.submit()
+
+            vm.state.value.error.shouldBeInstanceOf<UiText.FormattedText>().resId shouldBe
+                R.string.insufficient_native_token
+            coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
+        }
+
+    /** One lamport more leaves the wallet exactly its rent-exempt minimum, and goes through. */
+    @Test
+    fun `a USDC withdraw goes through on the fee plus the wallet's rent-exempt minimum`() =
+        runTest {
+            givenTokenBalance("0")
+            givenSolBalance("1055240")
+            givenPosition()
             coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
                 ("existing-account" to true)
             val captured = givenBuiltPayload()
@@ -843,24 +1076,6 @@ internal class KaminoAmountViewModelTest {
             captured.captured.operation shouldBe OPERATION_KAMINO_WITHDRAW
         }
 
-    /** 5,000 signature fee + the 400,000-unit withdraw priority fee, and no rent to pay. */
-    @Test
-    fun `a withdraw is refused one lamport below what the chain charges for it`() = runTest {
-        givenTokenBalance("0")
-        givenSolBalance("404999")
-        givenPosition()
-        coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
-            ("existing-account" to true)
-
-        val vm = viewModel(isWithdraw = true)
-        vm.amountFieldState.setTextAndPlaceCursorAtEnd("1")
-        vm.submit()
-
-        vm.state.value.error.shouldBeInstanceOf<UiText.FormattedText>().resId shouldBe
-            R.string.insufficient_native_token
-        coVerify(exactly = 0) { depositTransactionRepository.addTransaction(any()) }
-    }
-
     /**
      * A staked exit runs `farms::unstake` and `farms::withdraw_unstaked_deposits` ahead of the
      * vault withdraw, and the shares those release land in the wallet's own share account — created
@@ -870,8 +1085,9 @@ internal class KaminoAmountViewModelTest {
     @Test
     fun `a withdraw reserves the share account a staked exit releases into`() = runTest {
         givenTokenBalance("0")
-        // Both rents less one lamport: 405,000 fee + 2,039,280 payout + 2,039,280 share account.
-        givenSolBalance("4483559")
+        // Less one lamport than 405,000 fee + 2,039,280 payout + 2,039,280 share account + the
+        // 650,240 the wallet has to keep.
+        givenSolBalance("5133799")
         givenPosition()
 
         val vm = viewModel(isWithdraw = true)
@@ -885,9 +1101,9 @@ internal class KaminoAmountViewModelTest {
 
     /** The same wallet, one lamport better off, opens both accounts and goes through. */
     @Test
-    fun `a withdraw goes through on exactly the fee and both account rents`() = runTest {
+    fun `a withdraw goes through on exactly the fee, both account rents and the minimum`() = runTest {
         givenTokenBalance("0")
-        givenSolBalance("4483560")
+        givenSolBalance("5133800")
         givenPosition()
         val captured = givenBuiltPayload()
 
@@ -911,6 +1127,7 @@ internal class KaminoAmountViewModelTest {
         coEvery { solanaApi.getTokenAssociatedAccountByOwner(any(), any()) } returns
             ("existing-account" to true)
         givenPosition()
+        givenFarmUserState(SolanaAccountOwnership.Owned(KaminoVaultRegistry.FARMS_PROGRAM_ID))
         val captured = givenBuiltPayload()
 
         val vm = viewModel()
@@ -974,6 +1191,13 @@ internal class KaminoAmountViewModelTest {
         const val VAULT_ID = "vault-id"
         const val WALLET = "9ceRgz579BcfWogs3RE11FKNQaWW7Lmtnev3MXspxUjF"
 
+        /**
+         * [WALLET]'s farms UserState in the Steakhouse farm, derived independently (seeds `user`,
+         * farm, owner under the farms program) — so a stub keyed on it is reached only through the
+         * address the app derives.
+         */
+        const val STEAKHOUSE_USER_STATE = "A1b83WVHAKXeRQAHsdAzJY23ShXCPjqKshzmFFXwGP4Z"
+
         val STEAKHOUSE = KaminoVaultRegistry.STEAKHOUSE_USDC
         val ALLEZ = KaminoVaultRegistry.ALLEZ_SOL
 
@@ -988,9 +1212,16 @@ internal class KaminoAmountViewModelTest {
         const val FEE_ONLY_LAMPORTS = "325000"
 
         /**
-         * The fee plus rent for the share account and the farms user-state a first deposit opens.
+         * The fee plus rent for the share account and the farms user-state a first deposit opens,
+         * plus the rent-exempt minimum the wallet has to keep.
          */
-        const val FIRST_DEPOSIT_LAMPORTS = "8663360"
+        const val FIRST_DEPOSIT_LAMPORTS = "9313600"
+
+        /** The farms user-state rent the stubbed live read answers with. */
+        const val FARM_USER_STATE_RENT = "6299080"
+
+        /** Rent-exempt minimum for a 0-byte account on mainnet. */
+        const val WALLET_RENT_MINIMUM = "650240"
 
         /** More SOL than any of these transactions costs. */
         const val FUNDED_SOL = "50000000"

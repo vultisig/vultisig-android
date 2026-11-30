@@ -164,6 +164,8 @@ import com.vultisig.wallet.ui.models.token.TokenDetailUiModel
 import com.vultisig.wallet.ui.models.token.TokenInfoUiModel
 import com.vultisig.wallet.ui.models.token.TokenSelectionUiModel
 import com.vultisig.wallet.ui.models.token.TokenUiModel
+import com.vultisig.wallet.ui.models.transaction.CosmosAmountUiModel
+import com.vultisig.wallet.ui.models.transaction.CosmosTransfersUiModel
 import com.vultisig.wallet.ui.models.transaction.TransactionDetailsUiModel
 import com.vultisig.wallet.ui.models.transaction.TransactionFailureExplanation
 import com.vultisig.wallet.ui.models.transaction.TransactionHistoryGroupUiModel
@@ -453,6 +455,11 @@ class PreviewActivity : ComponentActivity() {
                     "kamino_withdraw_form" -> KaminoAmountPreview(isWithdraw = true)
                     "swap_confirm" -> SwapConfirmPreview()
                     "swap_overview_sheet" -> SwapOverviewSheetPreview()
+                    "swap_overview_sheet_payout" -> SwapPayoutOverviewSheetPreview()
+                    "swap_overview_sheet_external_recipient" ->
+                        SwapPayoutOverviewSheetPreview(
+                            externalRecipient = "cosmos1z8mzakma7vnaajysmtkwt4wgjqr2m84tzvyfkz"
+                        )
                     "send_overview_sheet" -> SendOverviewSheetPreview()
                     "send_overview_sheet_zec" ->
                         SendOverviewSheetPreview(
@@ -499,6 +506,58 @@ class PreviewActivity : ComponentActivity() {
                     "verify_decoded_deposit_unresolved" ->
                         VerifyDecodedDepositPreview(
                             hero = decodedUnstakeProjection(resolved = false)
+                        )
+                    "join_amino_send_before" ->
+                        JoinAminoSendPreview(dstAddress = AMINO_RECIPIENT_A, value = "1")
+                    "join_amino_send_after" ->
+                        JoinAminoSendPreview(dstAddress = AMINO_RECIPIENT_B, value = "1000")
+                    "join_amino_multi_before" ->
+                        JoinAminoSendPreview(dstAddress = "", value = "1001", multi = true)
+                    "join_amino_multi_transfers" ->
+                        JoinAminoSendPreview(
+                            dstAddress = "",
+                            value = "0",
+                            multi = true,
+                            unverified = true,
+                            transfers =
+                                CosmosTransfersUiModel(
+                                    recipients = listOf(AMINO_RECIPIENT_A, AMINO_RECIPIENT_B),
+                                    amounts =
+                                        listOf(
+                                            CosmosAmountUiModel("1001 ATOM", isKnownDenom = true)
+                                        ),
+                                    memos = emptyList(),
+                                    isPartial = false,
+                                ),
+                        )
+                    "join_amino_partial_before" ->
+                        JoinAminoSendPreview(
+                            dstAddress = "",
+                            value = "0",
+                            partial = true,
+                            unverified = true,
+                        )
+                    "join_amino_partial_after" ->
+                        JoinAminoSendPreview(
+                            dstAddress = "",
+                            value = "0",
+                            partial = true,
+                            unverified = true,
+                            transfers =
+                                CosmosTransfersUiModel(
+                                    recipients = listOf(AMINO_RECIPIENT_A, AMINO_CONTRACT),
+                                    amounts =
+                                        listOf(CosmosAmountUiModel("3 ATOM", isKnownDenom = true)),
+                                    memos = emptyList(),
+                                    isPartial = true,
+                                ),
+                        )
+                    "join_amino_multi_after" ->
+                        JoinAminoSendPreview(
+                            dstAddress = "",
+                            value = "0",
+                            multi = true,
+                            unverified = true,
                         )
                     "verify_decoded_send_before" -> VerifyDecodedSendHeroPreview(hero = null)
                     "verify_decoded_send_after" ->
@@ -627,6 +686,7 @@ class PreviewActivity : ComponentActivity() {
                     "qbtc_claim_maturing" -> QbtcClaimMaturingPreview()
                     "quantum_security_intro" -> QuantumSecurityIntroScreenContent()
                     "keysign_signing_lunc" -> KeysignSigningLuncPreview()
+                    "keysign_signing_many_inputs" -> KeysignSigningManyInputsPreview()
                     "circle_usdc_widget" -> CircleUsdcWidgetPreview()
                     "btc_detail_claim" -> BtcDetailClaimPreview()
                     "qbtc_detail_claim" -> QbtcDetailClaimPreview()
@@ -1249,6 +1309,48 @@ private fun SwapOverviewSheetPreview() {
                     consentReceiveAmount = true,
                     hasFastSign = true,
                     vaultName = "Main Vault",
+                ),
+            onDismissRequest = {},
+            onFastSignClick = {},
+            onConfirm = {},
+        )
+    }
+}
+
+/**
+ * The RUNE → ATOM swap review from #6212, with the payout address under the vault row: the vault's
+ * own `cosmos1…` address by default, or the warning-styled [externalRecipient] when one is set.
+ */
+@Composable
+private fun SwapPayoutOverviewSheetPreview(externalRecipient: String? = null) {
+    val rune = Coins.ThorChain.RUNE.copy(address = "thor1q8zsl7rr6ndkr0n4qmxtp2vxpq7dpcsn8v79tu")
+    val atom = Coins.GaiaChain.ATOM.copy(address = "cosmos1q8zsl7rr6ndkr0n4qmxtp2vxpq7dpcsnq9mxfy")
+    Box(modifier = Modifier.fillMaxSize()) {
+        SwapScreen(state = SwapFormUiModel(), srcAmountTextFieldState = TextFieldState("1.7"))
+        VerifySwapSheet(
+            state =
+                VerifySwapUiModel(
+                    tx =
+                        SwapTransactionUiModel(
+                            src = ValuedToken(token = rune, value = "1.7", fiatValue = "$2.04"),
+                            dst =
+                                ValuedToken(token = atom, value = "0.469347", fiatValue = "$1.97"),
+                            networkFee =
+                                ValuedToken(token = rune, value = "0.02", fiatValue = "$0.02"),
+                            providerFee =
+                                ValuedToken(token = rune, value = "0.01", fiatValue = "$0.01"),
+                            totalFee = "$0.03",
+                            networkFeeFormatted = "0.02 RUNE ($0.02)",
+                            providerFeeFormatted = "0.01 RUNE ($0.01)",
+                            provider = "THORChain",
+                            externalRecipient = externalRecipient,
+                            payoutAddress = externalRecipient ?: atom.address,
+                            hasConsentAllowance = false,
+                        ),
+                    consentAmount = true,
+                    consentReceiveAmount = true,
+                    hasFastSign = true,
+                    vaultName = "fastandroid",
                 ),
             onDismissRequest = {},
             onFastSignClick = {},
@@ -2070,6 +2172,91 @@ private fun VerifyDecodedSendHeroPreview(hero: HeroContent?) {
         onBackClick = {},
     )
 }
+
+/**
+ * The co-signer's join review of a dApp `signAmino` request, as `JoinSendUiModelBuilder` builds it:
+ * a single send of 1000 ATOM to B whose wire copy claims 1 ATOM to A, or two sends (1 ATOM to A,
+ * 1000 ATOM to B) that the extension relays with a blank `toAddress` and a 1001 ATOM total. A
+ * [partial] request pairs a 1 ATOM send to A with a contract call carrying 2 ATOM of funds.
+ */
+@Composable
+private fun JoinAminoSendPreview(
+    dstAddress: String,
+    value: String,
+    multi: Boolean = false,
+    partial: Boolean = false,
+    unverified: Boolean = false,
+    transfers: CosmosTransfersUiModel? = null,
+) {
+    val msgs =
+        if (partial) {
+            listOf(aminoSendJson(AMINO_RECIPIENT_A, "1000000"), AMINO_CONTRACT_CALL_JSON)
+        } else if (multi) {
+            listOf(
+                aminoSendJson(AMINO_RECIPIENT_A, "1000000"),
+                aminoSendJson(AMINO_RECIPIENT_B, "1000000000"),
+            )
+        } else {
+            listOf(aminoSendJson(AMINO_RECIPIENT_B, "1000000000"))
+        }
+    VerifySendScreen(
+        state =
+            VerifyTransactionUiModel(
+                transaction =
+                    TransactionDetailsUiModel(
+                        token =
+                            ValuedToken(
+                                token = Coins.GaiaChain.ATOM,
+                                value = value,
+                                fiatValue = "",
+                            ),
+                        srcAddress = AMINO_SENDER,
+                        srcVaultName = "Main Vault",
+                        dstAddress = dstAddress,
+                        networkFeeTokenValue = "0.0075 ATOM",
+                        networkFeeFiatValue = "$0.03",
+                        signAmino =
+                            msgs.joinToString(separator = ",\n", prefix = "[\n", postfix = "\n]"),
+                        isUnverifiedCosmosSign = unverified,
+                        cosmosTransfers = transfers,
+                    )
+            ),
+        isConsentsEnabled = false,
+        hasToolbar = true,
+        confirmTitle = stringResource(R.string.verify_swap_sign_button),
+        onFastSignClick = {},
+        onConfirm = {},
+        onBackClick = {},
+    )
+}
+
+private fun aminoSendJson(recipient: String, amount: String) =
+    """  {
+    "type": "cosmos-sdk/MsgSend",
+    "value": {
+      "from_address": "$AMINO_SENDER",
+      "to_address": "$recipient",
+      "amount": [{ "denom": "uatom", "amount": "$amount" }]
+    }
+  }"""
+
+private const val AMINO_SENDER = "cosmos1x8n4jcc3jm8l4mjvzvcyvlz0ysgsd0e5svh5mw"
+private const val AMINO_RECIPIENT_A = "cosmos1aaq6ccxt5xsu4wnxdzrvjx3g7xq2cvjhd8w0ax"
+private const val AMINO_CONTRACT =
+    "cosmos14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9s4hmalr"
+
+private const val AMINO_CONTRACT_CALL_JSON =
+    """  {
+    "type": "wasm/MsgExecuteContract",
+    "value": {
+      "sender": "$AMINO_SENDER",
+      "contract": "$AMINO_CONTRACT",
+      "msg": { "swap": {} },
+      "funds": [{ "denom": "uatom", "amount": "2000000" }]
+    }
+  }"""
+
+private const val AMINO_RECIPIENT_B = "cosmos1bbz5u7e8v4yq2rf3lc0m9xgqh6x7d3n2kx5pfb"
 
 /** The 32-byte digest from the reported case: opaque, and not calldata. */
 private const val SIGN_MESSAGE_DIGEST =
@@ -3888,6 +4075,27 @@ private fun KeysignSigningLuncPreview() {
         hasBackClick = false,
         showSaveToAddressBook = false,
         coinLogoRes = R.drawable.lunc,
+    )
+}
+
+// A 10-input ZEC send: the signing screen names the input count and warns it takes longer.
+@Composable
+private fun KeysignSigningManyInputsPreview() {
+    KeysignView(
+        state = KeysignState.KeysignECDSA,
+        signingProgress = 0.6f,
+        manyInputsCount = 10,
+        txHash = "",
+        approveTransactionHash = "",
+        transactionLink = "",
+        approveTransactionLink = "",
+        onComplete = {},
+        onAddToAddressBook = {},
+        progressLink = null,
+        transactionTypeUiModel = null,
+        hasBackClick = false,
+        showSaveToAddressBook = false,
+        coinLogoRes = R.drawable.zcash,
     )
 }
 

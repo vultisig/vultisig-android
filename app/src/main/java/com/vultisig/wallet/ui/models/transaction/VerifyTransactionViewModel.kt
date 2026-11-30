@@ -124,11 +124,17 @@ internal data class TransactionDetailsUiModel(
      */
     val signSubstrate: SubstrateDappTx? = null,
     /**
-     * True on the co-signer side when a Cosmos `signDirect` body is not a single bank `MsgSend` in
-     * the expected denom, so no recipient or amount could be read out of the signed bytes. The
-     * [dstAddress] and [token] amount are then placeholders and must not be shown as a send.
+     * True on the co-signer side when a Cosmos `signDirect` body or `signAmino` request is not a
+     * single bank send in the expected denom, so no recipient or amount could be read out of the
+     * signed content. The [dstAddress] and [token] amount are then placeholders and must not be
+     * shown as a send.
      */
-    val isUnverifiedSignDirect: Boolean = false,
+    val isUnverifiedCosmosSign: Boolean = false,
+    /**
+     * What an [isUnverifiedCosmosSign] request moves, read from its signed messages: every
+     * recipient, one total per coin and any transfer memo. Null when there is no such request.
+     */
+    val cosmosTransfers: CosmosTransfersUiModel? = null,
     /**
      * Per-message rows for a TonConnect signing request, each decoded from its BOC body into an
      * operation label, real recipient, forward amount, and the raw payload. Empty for non-TON or
@@ -186,15 +192,58 @@ internal data class TransactionDetailsUiModel(
      * True when the payload has no native recipient / amount for the "right address" and "amount is
      * correct" consents to attest to: a dApp XRPL tx (an OfferCreate has no Destination and the
      * native amount is 0), a Substrate dApp call that is not a Balances transfer, or a Cosmos
-     * `signDirect` body with no readable transfer. Those get a single "reviewed the details"
-     * consent instead. A Substrate or `signDirect` transfer keeps the two-checkbox flow because its
-     * recipient and amount were read out of the signed bytes.
+     * `signDirect` / `signAmino` request with no readable transfer. Those get a single "reviewed
+     * the details" consent instead. A Substrate or Cosmos transfer keeps the two-checkbox flow
+     * because its recipient and amount were read out of the signed content.
      */
     val requiresDappConsent: Boolean
         get() =
             signRipple != null ||
                 (signSubstrate != null && signSubstrate.transfer == null) ||
-                isUnverifiedSignDirect
+                isUnverifiedCosmosSign
+}
+
+/**
+ * The transfers of a Cosmos sign request that a single To / amount row can't describe, already
+ * formatted for display. [isPartial] is set when part of the request isn't summarized here, so the
+ * signed content below has to be checked.
+ */
+@Immutable
+internal data class CosmosTransfersUiModel(
+    val recipients: List<String>,
+    val amounts: List<CosmosAmountUiModel>,
+    val memos: List<String>,
+    val isPartial: Boolean,
+)
+
+/**
+ * One coin total. [isKnownDenom] is false when the denom isn't the chain's native denom or a listed
+ * token's, so [text] is the raw amount and denom and is shown with an unverified-denom marker.
+ */
+@Immutable internal data class CosmosAmountUiModel(val text: String, val isKnownDenom: Boolean)
+
+/** A row of the Cosmos transfers block on the verify screen, in display order. */
+internal sealed interface CosmosTransfersRow {
+    data object PartialWarning : CosmosTransfersRow
+
+    data class Recipients(val recipients: List<String>) : CosmosTransfersRow
+
+    data class Amounts(val amounts: List<CosmosAmountUiModel>) : CosmosTransfersRow
+
+    data class Memos(val memos: List<String>) : CosmosTransfersRow
+}
+
+/**
+ * The rows to render: the partial warning first when part of the request isn't summarized, then To
+ * / Amount / Memo only when there is an amount to show, since recipients or memos without an amount
+ * would describe nothing that moves.
+ */
+internal fun CosmosTransfersUiModel.rows(): List<CosmosTransfersRow> = buildList {
+    if (isPartial) add(CosmosTransfersRow.PartialWarning)
+    if (amounts.isEmpty()) return@buildList
+    if (recipients.isNotEmpty()) add(CosmosTransfersRow.Recipients(recipients))
+    add(CosmosTransfersRow.Amounts(amounts))
+    if (memos.isNotEmpty()) add(CosmosTransfersRow.Memos(memos))
 }
 
 @Immutable

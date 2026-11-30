@@ -151,6 +151,10 @@
     <string name="vault_detail_screen_mldsa_key_copied">MLDSA-sleutel gekopieerd</string>
     <string name="welcome_screen_skip">Overslaan</string>
     <string name="keysign_screen_preparing_vault">Kluis voorbereiden…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="one">%1$d invoer wordt ondertekend. Dit duurt langer dan normaal.</item>
+        <item quantity="other">%1$d invoeren worden ondertekend. Dit duurt langer dan normaal.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">Het apparaat \"%1$s\" in deze keysign-sessie is betrapt op kwaadaardig gedrag. Gebruik het niet opnieuw om te ondertekenen.</string>
     <string name="vault_settings_delete_vault_caution1">Ik ben me ervan bewust dat de kluis permanent zal worden verwijderd</string>
     <string name="vault_settings_delete_vault_caution2">Ik ben me ervan bewust dat ik geld kan verliezen</string>
@@ -768,6 +772,7 @@
     <string name="swapkit_error_server">SwapKit-serverfout (HTTP %1$d)</string>
     <string name="sign_message_continue">Doorgaan</string>
     <string name="sign_message_unsupported_evm_format">Niet-ondersteund berichtformaat. Alleen personal_sign met een geldige EIP-191-envelop en eth_signTypedData_v4 kunnen worden ondertekend.</string>
+    <string name="sign_message_unsupported_bitcoin_format">Niet-ondersteund berichtformaat. Alleen een geldig BIP-137 Bitcoin-bericht kan worden ondertekend.</string>
     <string name="hint_signing_method">Ondertekeningsmethode</string>
     <string name="verify_sign_message_signing_method" >Ondertekeningsmethode</string>
     <string name="signing_error_transaction_timeout">Transactie is verlopen vanwege trage ondertekening. Probeer het opnieuw.</string>
@@ -922,8 +927,8 @@
     <string name="backup_banner_title">Vraag volledig kluisbeheer aan</string>
     <string name="referral_rewards_banner_caption">Mis geen beloningen</string>
     <string name="referral_rewards_banner_title">Voeg je verwijzingscode toe</string>
-    <string name="kamino_banner_caption">Nieuw op Solana</string>
-    <string name="kamino_banner_title">Begin met verdienen via Kamino</string>
+    <string name="kamino_banner_caption">Met Kamino</string>
+    <string name="kamino_banner_title">Laat ongebruikte USDC voor je werken</string>
     <string name="vault_detail_vault_info">Kluisinfo</string>
     <string name="vault_details_keys">Sleutels</string>
     <string name="verify_send_send_overview">Overzicht verzenden</string>
@@ -1405,6 +1410,8 @@
     <string name="substrate_dapp_transaction">%1$s-transactie</string>
     <string name="substrate_call_index">Aanroep %1$s</string>
     <string name="cosmos_sign_direct_transaction">%1$s-transactie</string>
+    <string name="cosmos_transaction_not_fully_summarized">Een deel van deze transactie wordt hier niet samengevat. Controleer de volledige details hieronder voordat u ondertekent.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (niet-geverifieerde token)</string>
     <string name="substrate_signer_payload">Signer-payload</string>
     <string name="substrate_field_call_data">Aanroepgegevens</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1525,6 +1532,8 @@
     <string name="transaction_history_detail_network">Netwerk</string>
     <string name="transaction_history_detail_provider">Provider</string>
     <string name="view_on_explorer">Bekijk op Explorer</string>
+    <string name="transaction_history_copy_link">Link kopiëren</string>
+    <string name="transaction_history_link_copied">Link gekopieerd</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Voer je seedphrase in</string>
@@ -1918,4 +1927,10 @@
     <string name="market_widget_configure_results">Resultaten</string>
     <string name="market_widget_configure_no_results">Geen cryptovaluta\'s gevonden</string>
     <string name="market_widget_configure_search_failed">Zoeken mislukt. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="rewards_payout">Uitbetaling van beloningen</string>
+    <string name="rewards_payout_description">Ontvang een deel van je bondbeloningen als uitbetaling in RUNE.</string>
+    <string name="payout_asset">Uitbetalingsasset</string>
+    <string name="payout_percentage">Uitbetalingspercentage</string>
+    <string name="rewards_payout_caption">%1$d%% van je bondbeloningen wordt uitbetaald. De rest wordt aan je gebonde bedrag toegevoegd.</string>
+    <string name="rewards_payout_caption_none">Al je bondbeloningen worden aan je gebonde bedrag toegevoegd.</string>
 </resources>

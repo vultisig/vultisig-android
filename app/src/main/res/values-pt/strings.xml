@@ -125,6 +125,11 @@
     <string name="vault_detail_screen_mldsa_key_copied">Chave MLDSA Copiada</string>
     <string name="welcome_screen_skip">Pular</string>
     <string name="keysign_screen_preparing_vault">Preparando cofre…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="one">Assinando %1$d entrada. Isso leva mais tempo que o normal.</item>
+        <item quantity="many">Assinando %1$d entradas. Isso leva mais tempo que o normal.</item>
+        <item quantity="other">Assinando %1$d entradas. Isso leva mais tempo que o normal.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">O dispositivo \"%1$s\" nesta sessão de keysign agiu de forma maliciosa. Não o use novamente para assinar.</string>
     <string name="vault_settings_delete_vault_caution1">Estou ciente de que o cofre será excluído permanentemente</string>
     <string name="vault_settings_delete_vault_caution2">Estou ciente de que posso perder fundos</string>
@@ -769,6 +774,7 @@
     <string name="swapkit_error_server">Erro de servidor do SwapKit (HTTP %1$d)</string>
     <string name="sign_message_continue">Continuar</string>
     <string name="sign_message_unsupported_evm_format">Formato de mensagem não suportado. Só é possível assinar personal_sign com um envelope EIP-191 válido e eth_signTypedData_v4.</string>
+    <string name="sign_message_unsupported_bitcoin_format">Formato de mensagem não suportado. Só é possível assinar uma mensagem assinada de Bitcoin BIP-137 válida.</string>
     <string name="hint_signing_method">Método de assinatura</string>
     <string name="verify_sign_message_signing_method">Método de assinatura</string>
     <string name="signing_error_transaction_timeout">Tempo limite da transação excedido devido à lentidão na assinatura. Por favor, tente novamente.</string>
@@ -924,8 +930,8 @@
     <string name="backup_banner_title">Solicite a custódia total do cofre</string>
     <string name="referral_rewards_banner_caption">Não perca recompensas</string>
     <string name="referral_rewards_banner_title">Adicione seu código de indicação</string>
-    <string name="kamino_banner_caption">Novo na Solana</string>
-    <string name="kamino_banner_title">Comece a ganhar com a Kamino</string>
+    <string name="kamino_banner_caption">Com a Kamino</string>
+    <string name="kamino_banner_title">Coloque seus USDC parados para render</string>
     <string name="vault_detail_vault_info">Informações do Cofre</string>
     <string name="vault_details_keys">Chaves</string>
     <string name="verify_send_send_overview">Resumo do envio</string>
@@ -1410,6 +1416,8 @@
     <string name="substrate_dapp_transaction">Transação %1$s</string>
     <string name="substrate_call_index">Chamada %1$s</string>
     <string name="cosmos_sign_direct_transaction">Transação %1$s</string>
+    <string name="cosmos_transaction_not_fully_summarized">Parte desta transação não está resumida aqui. Revise os detalhes completos abaixo antes de assinar.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (token não verificado)</string>
     <string name="substrate_signer_payload">Payload do signatário</string>
     <string name="substrate_field_call_data">Dados da chamada</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1530,6 +1538,8 @@
     <string name="transaction_history_detail_network">Rede</string>
     <string name="transaction_history_detail_provider">Provedor</string>
     <string name="view_on_explorer">Ver no explorador</string>
+    <string name="transaction_history_copy_link">Copiar link</string>
+    <string name="transaction_history_link_copied">Link copiado</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Digite sua frase semente</string>
@@ -1923,4 +1933,10 @@
     <string name="market_widget_configure_results">Resultados</string>
     <string name="market_widget_configure_no_results">Nenhuma criptomoeda encontrada</string>
     <string name="market_widget_configure_search_failed">A pesquisa falhou. Verifique sua conexão e tente novamente.</string>
+    <string name="rewards_payout">Pagamento de recompensas</string>
+    <string name="rewards_payout_description">Receba parte das suas recompensas de bond como pagamento em RUNE.</string>
+    <string name="payout_asset">Ativo de pagamento</string>
+    <string name="payout_percentage">Porcentagem de pagamento</string>
+    <string name="rewards_payout_caption">%1$d%% das suas recompensas de bond são pagas. O restante é adicionado ao seu valor vinculado.</string>
+    <string name="rewards_payout_caption_none">Todas as suas recompensas de bond são adicionadas ao seu valor vinculado.</string>
 </resources>

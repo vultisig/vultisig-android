@@ -151,6 +151,12 @@
     <string name="vault_detail_screen_mldsa_key_copied">Ключ MLDSA скопирован</string>
     <string name="welcome_screen_skip">Пропустить</string>
     <string name="keysign_screen_preparing_vault">Подготовка хранилища…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="one">Подписание %1$d входа. Это занимает больше времени, чем обычно.</item>
+        <item quantity="few">Подписание %1$d входов. Это занимает больше времени, чем обычно.</item>
+        <item quantity="many">Подписание %1$d входов. Это занимает больше времени, чем обычно.</item>
+        <item quantity="other">Подписание %1$d входа. Это занимает больше времени, чем обычно.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">Устройство \"%1$s\" в этой сессии keysign было замечено в злонамеренном поведении. Не используйте его для подписания снова.</string>
     <string name="vault_settings_delete_vault_caution1">Я понимаю, что хранилище будет удалено навсегда</string>
     <string name="vault_settings_delete_vault_caution2">Я понимаю, что могу потерять средства</string>
@@ -772,6 +778,7 @@
     <string name="swapkit_error_server">Ошибка сервера SwapKit (HTTP %1$d)</string>
     <string name="sign_message_continue">Продолжить</string>
     <string name="sign_message_unsupported_evm_format">Неподдерживаемый формат сообщения. Можно подписывать только personal_sign с корректной оболочкой EIP-191 и eth_signTypedData_v4.</string>
+    <string name="sign_message_unsupported_bitcoin_format">Неподдерживаемый формат сообщения. Можно подписывать только корректное подписанное сообщение Bitcoin BIP-137.</string>
     <string name="hint_signing_method">Метод подписания</string>
     <string name="verify_sign_message_signing_method" >Метод подписания</string>
     <string name="signing_error_transaction_timeout">Время транзакции истекло из-за медленного подписания. Попробуйте ещё раз.</string>
@@ -926,8 +933,8 @@
     <string name="backup_banner_title">Запросите полный контроль над хранилищем</string>
     <string name="referral_rewards_banner_caption">Не упустите награды</string>
     <string name="referral_rewards_banner_title">Добавьте свой реферальный код</string>
-    <string name="kamino_banner_caption">Новое на Solana</string>
-    <string name="kamino_banner_title">Начните зарабатывать с Kamino</string>
+    <string name="kamino_banner_caption">С Kamino</string>
+    <string name="kamino_banner_title">Заставьте свободные USDC работать</string>
     <string name="vault_detail_vault_info">Информация о хранилище</string>
     <string name="vault_details_keys">Ключи</string>
     <string name="verify_send_send_overview">Обзор отправки</string>
@@ -1415,6 +1422,8 @@
     <string name="substrate_dapp_transaction">Транзакция %1$s</string>
     <string name="substrate_call_index">Вызов %1$s</string>
     <string name="cosmos_sign_direct_transaction">Транзакция %1$s</string>
+    <string name="cosmos_transaction_not_fully_summarized">Часть этой транзакции здесь не описана. Перед подписанием проверьте полные данные ниже.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (непроверенный токен)</string>
     <string name="substrate_signer_payload">Payload подписанта</string>
     <string name="substrate_field_call_data">Данные вызова</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1537,6 +1546,8 @@
     <string name="transaction_history_detail_network">Сеть</string>
     <string name="transaction_history_detail_provider">Провайдер</string>
     <string name="view_on_explorer">Открыть в обозревателе</string>
+    <string name="transaction_history_copy_link">Копировать ссылку</string>
+    <string name="transaction_history_link_copied">Ссылка скопирована</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Введите вашу сид-фразу</string>
@@ -1940,4 +1951,10 @@
     <string name="market_widget_configure_results">Результаты</string>
     <string name="market_widget_configure_no_results">Криптовалюты не найдены</string>
     <string name="market_widget_configure_search_failed">Поиск не удался. Проверьте подключение и попробуйте еще раз.</string>
+    <string name="rewards_payout">Выплата наград</string>
+    <string name="rewards_payout_description">Получайте часть наград за бонд в виде выплаты в RUNE.</string>
+    <string name="payout_asset">Актив выплаты</string>
+    <string name="payout_percentage">Доля выплаты</string>
+    <string name="rewards_payout_caption">%1$d%% ваших наград за бонд выплачивается. Остальное добавляется к сумме в бонде.</string>
+    <string name="rewards_payout_caption_none">Все ваши награды за бонд добавляются к сумме в бонде.</string>
 </resources>

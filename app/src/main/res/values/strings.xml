@@ -264,6 +264,10 @@
     <string name="vault_detail_screen_mldsa_key_copied">MLDSA Key Copied</string>
     <string name="welcome_screen_skip">Skip</string>
     <string name="keysign_screen_preparing_vault">Preparing vault…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="one">Signing %1$d input. This takes longer than usual.</item>
+        <item quantity="other">Signing %1$d inputs. This takes longer than usual.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">The device \"%1$s\" in this keysign session was detected acting maliciously. Do not use it for signing again.</string>
     <string name="vault_settings_delete_vault_caution1">I am aware that the vault will be deleted permanently</string>
     <string name="vault_settings_delete_vault_caution2">I am aware that I can lose funds</string>
@@ -1124,6 +1128,7 @@
     <string name="swapkit_error_server">SwapKit server error (HTTP %1$d)</string>
     <string name="sign_message_continue">Continue</string>
     <string name="sign_message_unsupported_evm_format">Unsupported message format. Only personal_sign with a valid EIP-191 envelope and eth_signTypedData_v4 can be signed.</string>
+    <string name="sign_message_unsupported_bitcoin_format">Unsupported message format. Only a valid BIP-137 Bitcoin signed message can be signed.</string>
     <string name="address_book_empty_description">Keep all your important addresses organized in one place.</string>
     <string name="address_book_empty_title">Your Address Book is empty</string>
     <string name="check_updates_settings_title">Check for Updates</string>
@@ -1287,8 +1292,8 @@
     <string name="backup_banner_title">Request full vault custody</string>
     <string name="referral_rewards_banner_caption">Don’t miss rewards</string>
     <string name="referral_rewards_banner_title">Add your referral code</string>
-    <string name="kamino_banner_caption">New on Solana</string>
-    <string name="kamino_banner_title">Start earning with Kamino</string>
+    <string name="kamino_banner_caption">With Kamino</string>
+    <string name="kamino_banner_title">Put idle USDC to work</string>
     <string name="home_display">Home display</string>
     <string name="home_display_separate_title">Wallet &amp; DeFi separate</string>
     <string name="home_display_separate_description">Your Wallet tab shows your wallet balance only, and your DeFi tab shows your DeFi balance.</string>
@@ -1471,6 +1476,8 @@
     <string name="substrate_dapp_transaction">%1$s Transaction</string>
     <string name="substrate_call_index">Call %1$s</string>
     <string name="cosmos_sign_direct_transaction">%1$s Transaction</string>
+    <string name="cosmos_transaction_not_fully_summarized">Part of this transaction isn\'t summarized here. Review the full details below before you sign.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (unverified token)</string>
     <string name="substrate_signer_payload">Signer payload</string>
     <string name="substrate_field_call_data">Call data</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1613,6 +1620,8 @@
     <string name="transaction_history_detail_network">Network</string>
     <string name="transaction_history_detail_provider">Provider</string>
     <string name="view_on_explorer">View on Explorer</string>
+    <string name="transaction_history_copy_link">Copy Link</string>
+    <string name="transaction_history_link_copied">Link copied</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Enter your seed phrase</string>
@@ -1982,4 +1991,10 @@
     <string name="market_widget_configure_results">Results</string>
     <string name="market_widget_configure_no_results">No cryptocurrencies found</string>
     <string name="market_widget_configure_search_failed">Search failed. Check your connection and try again.</string>
+    <string name="rewards_payout">Rewards Payout</string>
+    <string name="rewards_payout_description">Receive part of your bond rewards as a RUNE payout.</string>
+    <string name="payout_asset">Payout asset</string>
+    <string name="payout_percentage">Payout percentage</string>
+    <string name="rewards_payout_caption">%1$d%% of your bond rewards are paid out. The rest is added back to your bonded amount.</string>
+    <string name="rewards_payout_caption_none">All of your bond rewards are added back to your bonded amount.</string>
 </resources>

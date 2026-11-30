@@ -120,6 +120,10 @@
     <string name="vault_detail_screen_mldsa_key_copied">MLDSA-Schlüssel kopiert</string>
     <string name="welcome_screen_skip">Überspringen</string>
     <string name="keysign_screen_preparing_vault">Tresor wird vorbereitet…</string>
+    <plurals name="keysign_many_inputs_takes_longer">
+        <item quantity="one">%1$d Eingabe wird signiert. Das dauert länger als üblich.</item>
+        <item quantity="other">%1$d Eingaben werden signiert. Das dauert länger als üblich.</item>
+    </plurals>
     <string name="keysign_malicious_party_detected">Das Gerät „%1$s“ hat sich in dieser Keysign-Sitzung böswillig verhalten. Verwenden Sie es nicht mehr zum Signieren.</string>
     <string name="vault_settings_delete_vault_caution1">Mir ist bewusst, dass der Tresor dauerhaft gelöscht wird</string>
     <string name="vault_settings_delete_vault_caution2">Mir ist bewusst, dass ich Geld verlieren kann</string>
@@ -771,6 +775,7 @@
     <string name="swapkit_error_server">SwapKit-Serverfehler (HTTP %1$d)</string>
     <string name="sign_message_continue">Weiter</string>
     <string name="sign_message_unsupported_evm_format">Nicht unterstütztes Nachrichtenformat. Nur personal_sign mit gültigem EIP-191-Umschlag und eth_signTypedData_v4 können signiert werden.</string>
+    <string name="sign_message_unsupported_bitcoin_format">Nicht unterstütztes Nachrichtenformat. Nur eine gültige BIP-137-Bitcoin-Nachricht kann signiert werden.</string>
     <string name="hint_signing_method">Signaturmethode</string>
     <string name="verify_sign_message_signing_method" >Signaturmethode</string>
     <string name="signing_error_transaction_timeout">Die Transaktion ist aufgrund langsamer Signierung fehlgeschlagen. Bitte versuchen Sie es erneut.</string>
@@ -927,8 +932,8 @@
     <string name="backup_banner_title">Vollständige Tresor-Kontrolle anfordern</string>
     <string name="referral_rewards_banner_caption">Keine Prämien verpassen</string>
     <string name="referral_rewards_banner_title">Referral-Code hinzufügen</string>
-    <string name="kamino_banner_caption">Neu auf Solana</string>
-    <string name="kamino_banner_title">Jetzt mit Kamino verdienen</string>
+    <string name="kamino_banner_caption">Mit Kamino</string>
+    <string name="kamino_banner_title">Ungenutzte USDC arbeiten lassen</string>
     <string name="vault_detail_vault_info">Tresorinformationen</string>
     <string name="vault_details_keys">Schlüssel</string>
     <string name="verify_send_send_overview">Sendeübersicht</string>
@@ -1410,6 +1415,8 @@
     <string name="substrate_dapp_transaction">%1$s-Transaktion</string>
     <string name="substrate_call_index">Aufruf %1$s</string>
     <string name="cosmos_sign_direct_transaction">%1$s-Transaktion</string>
+    <string name="cosmos_transaction_not_fully_summarized">Ein Teil dieser Transaktion ist hier nicht zusammengefasst. Bitte prüfen Sie die vollständigen Details unten, bevor Sie signieren.</string>
+    <string name="cosmos_amount_unverified_denom">%1$s (nicht verifizierter Token)</string>
     <string name="substrate_signer_payload">Signer-Payload</string>
     <string name="substrate_field_call_data">Aufrufdaten</string>
     <string name="substrate_field_nonce">Nonce</string>
@@ -1530,6 +1537,8 @@
     <string name="transaction_history_detail_network">Netzwerk</string>
     <string name="transaction_history_detail_provider">Anbieter</string>
     <string name="view_on_explorer">Im Explorer anzeigen</string>
+    <string name="transaction_history_copy_link">Link kopieren</string>
+    <string name="transaction_history_link_copied">Link kopiert</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Seed-Phrase eingeben</string>
@@ -1926,4 +1935,10 @@
     <string name="market_widget_configure_results">Ergebnisse</string>
     <string name="market_widget_configure_no_results">Keine Kryptowährungen gefunden</string>
     <string name="market_widget_configure_search_failed">Suche fehlgeschlagen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="rewards_payout">Auszahlung der Belohnungen</string>
+    <string name="rewards_payout_description">Erhalte einen Teil deiner Bond-Belohnungen als RUNE-Auszahlung.</string>
+    <string name="payout_asset">Auszahlungs-Asset</string>
+    <string name="payout_percentage">Auszahlungsanteil</string>
+    <string name="rewards_payout_caption">%1$d %% deiner Bond-Belohnungen werden ausgezahlt. Der Rest wird deinem gebondeten Betrag hinzugefügt.</string>
+    <string name="rewards_payout_caption_none">Alle deine Bond-Belohnungen werden deinem gebondeten Betrag hinzugefügt.</string>
 </resources>

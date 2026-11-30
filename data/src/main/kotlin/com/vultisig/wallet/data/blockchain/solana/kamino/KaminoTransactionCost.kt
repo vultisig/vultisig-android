@@ -1,6 +1,6 @@
 package com.vultisig.wallet.data.blockchain.solana.kamino
 
-import com.vultisig.wallet.data.api.KaminoApi
+import com.vultisig.wallet.data.api.SolanaAccountOwnership
 import com.vultisig.wallet.data.api.SolanaApi
 import com.vultisig.wallet.data.chains.helpers.SolanaHelper
 import com.vultisig.wallet.data.utils.runCatchingCancellable
@@ -16,12 +16,24 @@ import timber.log.Timber
  */
 val SPL_TOKEN_ACCOUNT_RENT_LAMPORTS: BigInteger = BigInteger.valueOf(2_039_280)
 
+/** Size of the farms `UserState` a first deposit creates with `initialize_user`. */
+const val FARM_USER_STATE_DATA_LENGTH = 920
+
+/** A wallet: a system account with no data. */
+const val WALLET_ACCOUNT_DATA_LENGTH = 0
+
 /**
- * Rent-exempt minimum Kamino charges when a first deposit creates the farms `UserState`. The
- * account size is Kamino-owned, so keep the observed mainnet lamport value here rather than
- * pretending the app can derive it from SPL token-account rent.
+ * Rent-exempt minimum for the farms `UserState`, measured on mainnet on 2026-11-15. Used only when
+ * the live read for [FARM_USER_STATE_DATA_LENGTH] bytes fails.
  */
-val FARM_USER_STATE_RENT_LAMPORTS: BigInteger = BigInteger.valueOf(6_299_080)
+val FARM_USER_STATE_RENT_LAMPORTS: BigInteger = BigInteger.valueOf(5_323_840)
+
+/**
+ * The balance a wallet must keep after any transaction: the runtime refuses one that leaves the
+ * fee payer between zero and this rent-exempt minimum for a 0-byte account. Measured on mainnet on
+ * 2026-11-15; used only when the live read fails.
+ */
+val WALLET_RENT_EXEMPT_LAMPORTS: BigInteger = BigInteger.valueOf(650_240)
 
 /**
  * What the Solana runtime deducts per signature. These transactions carry exactly one.
@@ -125,7 +137,7 @@ private fun costLamports(
  */
 class KaminoRentReserve
 @Inject
-constructor(private val solanaApi: SolanaApi, private val kaminoApi: KaminoApi) {
+constructor(private val solanaApi: SolanaApi) {
 
     suspend operator fun invoke(
         vault: KaminoVault,
@@ -161,14 +173,19 @@ constructor(private val solanaApi: SolanaApi, private val kaminoApi: KaminoApi) 
                 wrapsSol && tokenAccountExists(walletAddress, vault.tokenMint)
             }
             val hasShareAccount = async { tokenAccountExists(walletAddress, vault.sharesMint) }
-            val hasPosition = async { hasVaultPosition(walletAddress, vault) }
+            val hasFarmUserState = async { farmUserStateExists(walletAddress, vault) }
 
             val rent = tokenAccountRent.await()
             val wrappedSolRent =
                 if (!wrapsSol || hasWrappedSolAccount.await()) BigInteger.ZERO else rent
             val shareAccountRent = if (hasShareAccount.await()) BigInteger.ZERO else rent
             val farmUserStateRent =
-                if (hasPosition.await()) BigInteger.ZERO else FARM_USER_STATE_RENT_LAMPORTS
+                if (hasFarmUserState.await()) BigInteger.ZERO
+                else
+                    sizedRentReserve(
+                        dataLength = FARM_USER_STATE_DATA_LENGTH,
+                        pinned = FARM_USER_STATE_RENT_LAMPORTS,
+                    )
 
             wrappedSolRent + shareAccountRent + farmUserStateRent
         }
@@ -202,6 +219,22 @@ constructor(private val solanaApi: SolanaApi, private val kaminoApi: KaminoApi) 
             destinationRent + shareAccountRent
         }
 
+    /**
+     * The balance the wallet has to keep after a transaction, see [WALLET_RENT_EXEMPT_LAMPORTS].
+     */
+    suspend fun walletRentExemptMinimum(): BigInteger =
+        sizedRentReserve(
+            dataLength = WALLET_ACCOUNT_DATA_LENGTH,
+            pinned = WALLET_RENT_EXEMPT_LAMPORTS,
+        )
+
+    /** The sized read answers a failure with zero, which is never a real rent-exempt minimum. */
+    private suspend fun sizedRentReserve(dataLength: Int, pinned: BigInteger): BigInteger =
+        solanaApi.getMinimumBalanceForRentExemption(dataLength).takeIf { it.signum() > 0 }
+            ?: pinned.also {
+                Timber.w("Kamino rent read for %d bytes failed, using the pinned value", dataLength)
+            }
+
     private suspend fun tokenAccountRentReserve(): BigInteger =
         runCatchingCancellable { solanaApi.getMinimumBalanceForRentExemption() }
             .onFailure {
@@ -221,23 +254,36 @@ constructor(private val solanaApi: SolanaApi, private val kaminoApi: KaminoApi) 
             .getOrDefault(false)
 
     /**
-     * Whether the wallet already has a farm UserState account for this vault, so a redeposit does
-     * not need to pay its rent again.
+     * Whether the wallet's farms `UserState` for this vault's farm is already on-chain, so a
+     * deposit will not run `farms::initialize_user` and pay its rent.
      *
-     * Goes through [KaminoWithdrawEligibility.resolve] rather than checking for a bare entry in the
-     * response: the same endpoint keeps a zero-share row for a wallet that has fully exited, and
-     * the withdraw flow already treats that row as no position. Checking entry presence alone would
-     * disagree with that and waive the rent on an account that may no longer exist.
+     * Read from the account itself, not inferred from the positions API: a wallet that fully
+     * withdrew has no position there but still owns its `UserState` — nothing in a withdraw closes
+     * it — and Kamino's built deposit for that wallet carries no `initialize_user`. Inferring from
+     * the position reserved 5.3M lamports the transaction never spends and refused returning
+     * depositors who could afford the deposit (#6182). Kamino adds `initialize_user` exactly when
+     * this account is missing, so the initiating and the co-signing device reach the same answer
+     * here as a read of the transaction bytes would, and before those bytes exist.
+     *
+     * Only an account the farms program owns counts. A missing account, an unreadable answer or an
+     * address that will not derive all reserve the rent: overstating the fee by one rent is the
+     * safer error, as it is for [tokenAccountExists].
      */
-    private suspend fun hasVaultPosition(walletAddress: String, vault: KaminoVault): Boolean =
-        runCatchingCancellable {
-                val entry =
-                    kaminoApi.getUserPositions(walletAddress).firstOrNull {
-                        it.vaultAddress == vault.address
-                    }
-                KaminoWithdrawEligibility.resolve(entry, vault.sharesDecimals) is
-                    KaminoWithdrawEligibility.Withdrawable
+    private suspend fun farmUserStateExists(walletAddress: String, vault: KaminoVault): Boolean {
+        val userState =
+            KaminoFarmsUserState.derive(farm = vault.farm, owner = walletAddress)
+                ?: run {
+                    Timber.w("Kamino farm UserState did not derive for farm %s", vault.farm)
+                    return false
+                }
+        return when (val ownership = solanaApi.getAccountOwnership(userState)) {
+            is SolanaAccountOwnership.Owned ->
+                ownership.programId == KaminoVaultRegistry.FARMS_PROGRAM_ID
+            SolanaAccountOwnership.Missing -> false
+            SolanaAccountOwnership.Unavailable -> {
+                Timber.w("Kamino farm UserState read failed for farm %s", vault.farm)
+                false
             }
-            .onFailure { Timber.w(it, "Kamino positions read failed for vault %s", vault.address) }
-            .getOrDefault(false)
+        }
+    }
 }
