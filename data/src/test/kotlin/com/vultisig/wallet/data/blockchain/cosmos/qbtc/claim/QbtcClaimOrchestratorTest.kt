@@ -11,13 +11,12 @@ import org.junit.jupiter.api.Test
 
 class QbtcClaimOrchestratorTest {
 
-    private val testPubkeyHex = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
-    private val btcAddress = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" // P2PKH
+    private val btcAddress = "bc1qatknmeca5p0fy5decdj5704hf7prt47e0e7e9n" // P2WPKH
     private val qbtcAddress = "qbtc1abc"
 
     private val vault = Vault(id = "v1", name = "Test")
     private val btcCoin =
-        Coin.EMPTY.copy(chain = Chain.Bitcoin, address = btcAddress, hexPublicKey = testPubkeyHex)
+        Coin.EMPTY.copy(chain = Chain.Bitcoin, address = btcAddress)
     private val qbtcCoin = Coin.EMPTY.copy(chain = Chain.Qbtc, address = qbtcAddress)
 
     private val utxos =
@@ -28,27 +27,22 @@ class QbtcClaimOrchestratorTest {
 
     private val input = QbtcClaimRunInput(vault, btcCoin, qbtcCoin, utxos)
 
-    private val expectedHashes =
-        QbtcClaimHashes.computeAll(
-            btcAddress = btcAddress,
-            compressedPubkey = testPubkeyHex.hexToByteArray(),
-            qbtcAddress = qbtcAddress,
-            chainId = QbtcNetworkConfig.CHAIN_ID,
-        )
+    private val expectedDigestHex =
+        QbtcClaimMessage.digest(QbtcNetworkConfig.CHAIN_ID, btcAddress, qbtcAddress).toHexString()
+
+    private val signature = QbtcClaimBtcRoundResult("01".repeat(32), "02".repeat(32), "01")
 
     private fun matchingProofResponse(txHash: String? = "ab".repeat(32)) =
         ClaimProofResponse(
-            proof = "ff00",
-            messageHash = expectedHashes.messageHash.toHexString(),
-            addressHash = expectedHashes.addressHash.toHexString(),
-            qbtcAddressHash = expectedHashes.qbtcAddressHash.toHexString(),
             txHash = txHash,
+            messageText = "qbtc-claim-v1|qbtc|$btcAddress|$qbtcAddress",
+            bitcoinAddress = btcAddress,
+            claimerAddress = qbtcAddress,
         )
 
     @Test
     fun `happy path produces a done result with uppercased tx hash and summed total`() = runTest {
-        val runner =
-            FakeRoundRunner(QbtcClaimBtcRoundResult(rHex = "01".repeat(24), sHex = "02".repeat(32)))
+        val runner = FakeRoundRunner(signature)
         val proof = FakeProofService(matchingProofResponse())
         val pusher = FakePusher()
         val orchestrator = QbtcClaimOrchestrator(proof, runner, pusher)
@@ -61,50 +55,98 @@ class QbtcClaimOrchestratorTest {
         assertEquals(("ab".repeat(32)).uppercase(), phase.result.txHashHex)
         assertEquals(100_000L, phase.result.totalSatsClaimed)
 
-        // BTC round signed the locally-computed message hash.
-        assertEquals(expectedHashes.messageHash.toHexString(), runner.lastInput?.messageHashHex)
-        // Proof requested with broadcast and zero-padded signature components.
-        assertEquals(true, proof.lastRequest?.broadcast)
-        assertEquals(48, proof.lastRequest?.signatureR?.length)
-        assertEquals(64, proof.lastRequest?.signatureS?.length)
+        // BTC round signed the locally-computed claim digest.
+        assertEquals(expectedDigestHex, runner.lastInput?.messageHashHex)
+        // Proof requested with broadcast, the claimed address, and a P2WPKH compact signature.
+        val request = requireNotNull(proof.lastRequest)
+        assertEquals(true, request.broadcast)
+        assertEquals(btcAddress, request.bitcoinAddress)
+        assertEquals(qbtcAddress, request.claimerAddress)
+        val compact = java.util.Base64.getDecoder().decode(request.signature)
+        assertEquals(65, compact.size)
+        assertEquals(39 + 1, compact[0].toInt())
         // Peer notified with the uppercased hash + total.
         assertEquals(("ab".repeat(32)).uppercase(), pusher.lastTxHash)
         assertEquals(100_000L, pusher.lastTotal)
     }
 
     @Test
-    fun `invalid btc public key fails before any network call`() = runTest {
-        val runner = FakeRoundRunner(QbtcClaimBtcRoundResult("01".repeat(24), "02".repeat(32)))
+    fun `an unclaimable Bitcoin address fails before any network call`() = runTest {
+        val runner = FakeRoundRunner(signature)
         val proof = FakeProofService(matchingProofResponse())
         val orchestrator = QbtcClaimOrchestrator(proof, runner)
 
-        orchestrator.run(input.copy(btcCoin = btcCoin.copy(hexPublicKey = "not-hex")))
-
-        assertEquals(
-            QbtcClaimPhase.Failed(QbtcClaimError.INVALID_BTC_PUBLIC_KEY),
-            orchestrator.phase.value,
+        orchestrator.run(
+            input.copy(
+                btcCoin =
+                    btcCoin.copy(
+                        address = "bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297"
+                    )
+            )
         )
+
+        assertEquals(QbtcClaimPhase.Failed(QbtcClaimError.GENERIC), orchestrator.phase.value)
         assertEquals(0, runner.callCount)
         assertEquals(0, proof.callCount)
     }
 
     @Test
-    fun `tampered proof hashes fail with a mismatch`() = runTest {
-        val runner = FakeRoundRunner(QbtcClaimBtcRoundResult("01".repeat(24), "02".repeat(32)))
-        val proof = FakeProofService(matchingProofResponse().copy(messageHash = "bb".repeat(32)))
-        val orchestrator = QbtcClaimOrchestrator(proof, runner)
+    fun `a tx_hash-only broadcast answer is accepted`() = runTest {
+        val orchestrator =
+            QbtcClaimOrchestrator(
+                FakeProofService(ClaimProofResponse(txHash = "ab".repeat(32))),
+                FakeRoundRunner(signature),
+            )
+
+        orchestrator.run(input)
+
+        assertTrue(orchestrator.phase.value is QbtcClaimPhase.Done)
+    }
+
+    @Test
+    fun `an echo of a different claim fails with a mismatch`() = runTest {
+        val tampered =
+            listOf(
+                matchingProofResponse().copy(messageText = "qbtc-claim-v1|qbtc|$btcAddress|evil"),
+                matchingProofResponse().copy(bitcoinAddress = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"),
+                matchingProofResponse().copy(claimerAddress = "qbtc1attacker"),
+                matchingProofResponse().copy(receiverAddress = "qbtc1attacker"),
+                matchingProofResponse().copy(referrerAddress = "qbtc1referrer"),
+            )
+
+        tampered.forEach { response ->
+            val orchestrator =
+                QbtcClaimOrchestrator(FakeProofService(response), FakeRoundRunner(signature))
+
+            orchestrator.run(input)
+
+            assertEquals(
+                QbtcClaimPhase.Failed(QbtcClaimError.PROOF_MISMATCH),
+                orchestrator.phase.value,
+                "for $response",
+            )
+        }
+    }
+
+    @Test
+    fun `a malformed tx hash fails as broadcast unavailable`() = runTest {
+        val orchestrator =
+            QbtcClaimOrchestrator(
+                FakeProofService(matchingProofResponse(txHash = "too-short")),
+                FakeRoundRunner(signature),
+            )
 
         orchestrator.run(input)
 
         assertEquals(
-            QbtcClaimPhase.Failed(QbtcClaimError.PROOF_HASH_MISMATCH),
+            QbtcClaimPhase.Failed(QbtcClaimError.BROADCAST_UNAVAILABLE),
             orchestrator.phase.value,
         )
     }
 
     @Test
     fun `missing tx hash fails as broadcast unavailable`() = runTest {
-        val runner = FakeRoundRunner(QbtcClaimBtcRoundResult("01".repeat(24), "02".repeat(32)))
+        val runner = FakeRoundRunner(signature)
         val proof = FakeProofService(matchingProofResponse(txHash = null))
         val orchestrator = QbtcClaimOrchestrator(proof, runner)
 
@@ -133,7 +175,7 @@ class QbtcClaimOrchestratorTest {
         val orchestrator =
             QbtcClaimOrchestrator(
                 FakeProofService(matchingProofResponse()),
-                FakeRoundRunner(QbtcClaimBtcRoundResult("01".repeat(24), "02".repeat(32))),
+                FakeRoundRunner(signature),
             )
         orchestrator.run(input)
         orchestrator.reset()

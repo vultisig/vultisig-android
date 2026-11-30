@@ -1765,7 +1765,6 @@
     <string name="qbtc_claim_failed_to_load_title">Não foi possível carregar os UTXOs resgatáveis</string>
     <string name="qbtc_claim_no_utxos_title">Nada para resgatar</string>
     <string name="qbtc_claim_no_utxos_detail">Você não tem UTXOs de Bitcoin elegíveis para coletar como QBTC.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Chave pública de Bitcoin inválida.</string>
     <string name="qbtc_claim_error_proof_mismatch">O serviço de prova retornou dados divergentes. A coleta não foi enviada.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">Não foi possível transmitir o resgate. Por favor, tente novamente mais tarde.</string>
     <string name="qbtc_claim_error_pairing_timeout">O outro dispositivo não entrou a tempo. Verifique se os dois dispositivos estão conectados e tente novamente.</string>
