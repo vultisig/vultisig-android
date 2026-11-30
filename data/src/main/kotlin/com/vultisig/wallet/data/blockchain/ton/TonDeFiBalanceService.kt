@@ -35,6 +35,10 @@ import timber.log.Timber
  * Both positions are persisted as [StakingDetails] rows (the nominator stake keyed by
  * [Coins.Ton.TON], the liquid position by [Coins.Ton.TSTON]), so the cached read answers with both
  * and a failed read falls back to the last-known amount instead of dropping the row.
+ *
+ * The tsTON row's id carries the vault id. `StakingDetailsEntity` is keyed on `id` alone and
+ * inserts with REPLACE, so an unscoped id would let each vault that syncs take the row over from
+ * the last one, and every other vault would read its liquid position as zero.
  */
 class TonDeFiBalanceService(
     private val tonStakingApi: TonStakingApi,
@@ -128,10 +132,20 @@ class TonDeFiBalanceService(
      * The vault's tsTON balance. A successful read (zero included: the position was closed) is
      * persisted; a failed one falls back to the last persisted amount, so a transient tonapi failure
      * neither erases the row from the cache nor costs the nominator position its row.
+     *
+     * The fallback has no age limit on purpose: a failed lookup is not evidence that the position
+     * closed, so it keeps the last amount the chain confirmed until a read succeeds, the same rule
+     * the nominator stake follows.
      */
     private suspend fun resolveLiquidBalance(address: String, vaultId: String): BigInteger {
         val fetched = fetchLiquidBalance(address) ?: return cachedAmount(vaultId, Coins.Ton.TSTON)
-        persistDetails(vaultId, Coins.Ton.TSTON, fetched, apr = null)
+        persistDetails(
+            vaultId = vaultId,
+            coin = Coins.Ton.TSTON,
+            id = Coins.Ton.TSTON.generateId(nodeAddress = vaultId),
+            amount = fetched,
+            apr = null,
+        )
         return fetched
     }
 
@@ -164,20 +178,27 @@ class TonDeFiBalanceService(
         return tonDeFiBalances(BigInteger.ZERO, liquid)
     }
 
+    // The nominator row keeps its unscoped id: rows already exist under it, and scoping it
+    // needs a migration.
     private suspend fun persistStakedBalance(vaultId: String, staked: BigInteger, apr: Double?) =
-        persistDetails(vaultId, Coins.Ton.TON, staked, apr)
+        persistDetails(vaultId, Coins.Ton.TON, Coins.Ton.TON.generateId(), staked, apr)
 
-    /** Upserts [coin]'s row, skipping the write when nothing changed. Best-effort. */
+    /**
+     * Upserts [coin]'s row, skipping the write when nothing changed. Best-effort. An update keeps the
+     * existing row's id, since Room's update matches on the primary key.
+     */
     private suspend fun persistDetails(
         vaultId: String,
         coin: Coin,
+        id: String,
         amount: BigInteger,
         apr: Double?,
     ) {
         try {
+            val existing = stakingDetailsRepository.getStakingDetailsByCoindId(vaultId, coin.id)
             val details =
                 StakingDetails(
-                    id = coin.generateId(),
+                    id = existing?.id ?: id,
                     coin = coin,
                     stakeAmount = amount,
                     apr = apr,
@@ -186,7 +207,6 @@ class TonDeFiBalanceService(
                     rewards = null,
                     rewardsCoin = null,
                 )
-            val existing = stakingDetailsRepository.getStakingDetailsByCoindId(vaultId, coin.id)
             when {
                 existing == null -> stakingDetailsRepository.saveStakingDetails(vaultId, details)
                 existing.stakeAmount != amount || existing.apr != apr ->

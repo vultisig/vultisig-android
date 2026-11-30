@@ -239,7 +239,7 @@ internal class TonDeFiBalanceServiceTest {
                 match {
                     it.coin == Coins.Ton.TSTON &&
                         it.stakeAmount == BigInteger.valueOf(4_300_000_000) &&
-                        it.id != Coins.Ton.TON.generateId()
+                        it.id == Coins.Ton.TSTON.generateId(nodeAddress = vaultId)
                 },
             )
         }
@@ -302,6 +302,70 @@ internal class TonDeFiBalanceServiceTest {
         }
         coVerify(exactly = 0) {
             repo.updateStakingDetails(vaultId, match { it.coin == Coins.Ton.TSTON })
+        }
+    }
+
+    @Test
+    fun `two vaults holding tsTON each keep their own cached position`() = runTest {
+        val table = InMemoryStakingDetailsRepository()
+        val liquidA: TonLiquidStakingService = mockk()
+        val liquidB: TonLiquidStakingService = mockk()
+        coEvery { liquidA.getPosition("EQa") } returns
+            TonLiquidPosition(BigInteger.valueOf(1_000_000_000), "EQjettonA")
+        coEvery { liquidB.getPosition("EQb") } returns
+            TonLiquidPosition(BigInteger.valueOf(2_000_000_000), "EQjettonB")
+        coEvery { api.getNominatorPools(any()) } returns emptyList()
+        val serviceA = TonDeFiBalanceService(api, liquidA, table)
+        val serviceB = TonDeFiBalanceService(api, liquidB, table)
+
+        serviceA.getRemoteDeFiBalance("EQa", "vault-a")
+        serviceB.getRemoteDeFiBalance("EQb", "vault-b")
+
+        assertEquals(
+            BigInteger.valueOf(1_000_000_000),
+            serviceA.getCacheDeFiBalance("EQa", "vault-a").single().balances.single().amount,
+        )
+        assertEquals(
+            BigInteger.valueOf(2_000_000_000),
+            serviceB.getCacheDeFiBalance("EQb", "vault-b").single().balances.single().amount,
+        )
+    }
+
+    /**
+     * Mirrors `StakingDetailsDao`: one table keyed on the row id alone, insert as REPLACE, update
+     * matching on the id, reads by vault and coin.
+     */
+    private class InMemoryStakingDetailsRepository : StakingDetailsRepository {
+        private val rows = linkedMapOf<String, Pair<String, StakingDetails>>()
+
+        override suspend fun getStakingDetails(vaultId: String) =
+            rows.values.filter { it.first == vaultId }.map { it.second }
+
+        override suspend fun getStakingDetailsByCoindId(vaultId: String, coinId: String) =
+            rows.values.firstOrNull { it.first == vaultId && it.second.coin.id == coinId }?.second
+
+        override suspend fun getStakingDetailsById(vaultId: String, id: String) =
+            rows[id]?.takeIf { it.first == vaultId }?.second
+
+        override suspend fun saveStakingDetails(vaultId: String, stakingDetails: StakingDetails) {
+            rows[stakingDetails.id] = vaultId to stakingDetails
+        }
+
+        override suspend fun saveAllStakingDetails(
+            vaultId: String,
+            stakingDetailsList: List<StakingDetails>,
+        ) = stakingDetailsList.forEach { saveStakingDetails(vaultId, it) }
+
+        override suspend fun updateStakingDetails(vaultId: String, stakingDetails: StakingDetails) {
+            if (stakingDetails.id in rows) rows[stakingDetails.id] = vaultId to stakingDetails
+        }
+
+        override suspend fun deleteStakingDetails(vaultId: String) {
+            rows.values.removeAll { it.first == vaultId }
+        }
+
+        override suspend fun deleteStakingDetails(vaultId: String, coinId: String) {
+            rows.values.removeAll { it.first == vaultId && it.second.coin.id == coinId }
         }
     }
 
