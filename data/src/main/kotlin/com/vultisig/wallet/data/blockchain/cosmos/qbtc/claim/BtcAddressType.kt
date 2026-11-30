@@ -1,24 +1,18 @@
 package com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim
 
-/** ZK circuit used for the QBTC claim proof. */
-internal enum class QbtcClaimCircuit {
-    ECDSA,
-    SCHNORR,
-}
-
 /**
- * Bitcoin address type, detected from the address string. Drives which ZK circuit the claim uses.
- * Only the ECDSA circuit is usable end-to-end today; the chain has not defined a Schnorr/Taproot
- * tag yet (btcq-org/qbtc#148).
+ * Bitcoin address type, detected from the address string. Only [P2PKH] and [P2WPKH] can be claimed:
+ * the chain recovers the claimed address's Hash160 from the signing key, which only those two
+ * commit to directly (btcq-org/qbtc#210).
  *
  * Mirrors `vultisig-sdk/.../claim/detectBtcAddressType.ts`.
  */
-internal enum class BtcAddressType(val circuit: QbtcClaimCircuit) {
-    P2PKH(QbtcClaimCircuit.ECDSA),
-    P2WPKH(QbtcClaimCircuit.ECDSA),
-    P2SH_P2WPKH(QbtcClaimCircuit.ECDSA),
-    P2WSH(QbtcClaimCircuit.ECDSA),
-    P2TR(QbtcClaimCircuit.SCHNORR);
+internal enum class BtcAddressType(val isClaimable: Boolean) {
+    P2PKH(isClaimable = true),
+    P2WPKH(isClaimable = true),
+    P2SH_P2WPKH(isClaimable = false),
+    P2WSH(isClaimable = false),
+    P2TR(isClaimable = false);
 
     companion object {
         /**

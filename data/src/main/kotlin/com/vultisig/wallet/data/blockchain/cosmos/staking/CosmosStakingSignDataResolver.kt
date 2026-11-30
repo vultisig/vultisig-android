@@ -70,8 +70,9 @@ object CosmosStakingSignDataResolver {
      * chain-specific (already populated upstream — sequence + account number).
      *
      * The signing scheme is derived from the chain: secp256k1 for the Terra family, ML-DSA
-     * (post-quantum) for QBTC — see [decodePubKeyAndType]. The staking msg bodies and gas/fee are
-     * scheme-independent, so only the pubkey decode + AuthInfo type URL differ.
+     * (post-quantum) for QBTC — see [decodeSignerKey]. The staking msg bodies and gas/fee are
+     * scheme-independent, so only the pubkey decode, the AuthInfo type URL and the sign mode
+     * differ.
      *
      * Returns a [SignDirectProto] ready to drop into
      * [com.vultisig.wallet.data.models.payload.KeysignPayload.signDirect].
@@ -86,54 +87,67 @@ object CosmosStakingSignDataResolver {
         if (chainSpecific !is BlockChainSpecific.Cosmos)
             throw ResolverException.MissingChainSpecific
 
-        val (pubKey, pubKeyTypeUrl) = decodePubKeyAndType(chain, hexPublicKey)
+        val signerKey = decodeSignerKey(chain, hexPublicKey)
 
         return buildSignDirect(
             payload = payload,
             chain = chain,
             delegatorAddress = delegatorAddress,
-            pubKey = pubKey,
-            pubKeyTypeUrl = pubKeyTypeUrl,
+            signerKey = signerKey,
             chainSpecific = chainSpecific,
         )
     }
 
+    /** The signer's pubkey with the `Any` type URL and sign mode its scheme verifies under. */
+    private class SignerKey(val pubKey: ByteArray, val typeUrl: String, val signMode: Long)
+
     /**
-     * Decodes the signer pubkey and its Cosmos `Any` type URL for the chain's signing scheme.
+     * Decodes the signer pubkey, its Cosmos `Any` type URL and sign mode for the chain's signing
+     * scheme.
      *
-     * QBTC signs with ML-DSA (post-quantum), so its ~1952-byte pubkey can't pass the compressed-
-     * secp256k1 33-byte guard and its AuthInfo must carry `/cosmos.crypto.mldsa.PubKey`. The
+     * QBTC signs with ML-DSA-65 (post-quantum), so its 1952-byte pubkey can't pass the compressed-
+     * secp256k1 33-byte guard, and its AuthInfo must carry `/cosmos.crypto.mldsa65.PubKey` and
+     * QBTC's sign mode 1000 (ML-DSA over SHA256(SignDoc)). The
      * resulting `signDirect` bytes round-trip through the relay proto so the co-signing peer
      * rebuilds the identical SignDoc hash;
      * [com.vultisig.wallet.data.chains.helpers.QBTCTransactionHelper] consumes them directly
      * instead of the secp256k1 / WalletCore path the Terra family feeds. Every other staking chain
      * keeps the strict secp256k1 guard + URL.
      */
-    private fun decodePubKeyAndType(chain: Chain, hexPublicKey: String): Pair<ByteArray, String> =
+    private fun decodeSignerKey(chain: Chain, hexPublicKey: String): SignerKey =
         when (chain.TssKeysignType) {
             TssKeyType.MLDSA ->
-                (hexPublicKey.hexToByteArrayOrNull()?.takeIf { it.isNotEmpty() }
-                    ?: throw ResolverException.InvalidPublicKey(
-                        "Public key must be a non-empty hex-encoded ML-DSA public key"
-                    )) to QBTCTransactionHelper.PUB_KEY_TYPE_URL
+                SignerKey(
+                    pubKey =
+                        hexPublicKey.hexToByteArrayOrNull()?.takeIf { it.isNotEmpty() }
+                            ?: throw ResolverException.InvalidPublicKey(
+                                "Public key must be a non-empty hex-encoded ML-DSA public key"
+                            ),
+                    typeUrl = QBTCTransactionHelper.PUB_KEY_TYPE_URL,
+                    signMode = QBTCTransactionHelper.SIGN_MODE,
+                )
             else ->
-                (decodePubKey(hexPublicKey)
-                    ?: throw ResolverException.InvalidPublicKey(
-                        "Public key must be a compressed secp256k1 pubkey (33 bytes, 0x02/0x03 prefix)"
-                    )) to CosmosStakingHelper.PUBKEY_TYPE_URL
+                SignerKey(
+                    pubKey =
+                        decodePubKey(hexPublicKey)
+                            ?: throw ResolverException.InvalidPublicKey(
+                                "Public key must be a compressed secp256k1 pubkey (33 bytes, 0x02/0x03 prefix)"
+                            ),
+                    typeUrl = CosmosStakingHelper.PUBKEY_TYPE_URL,
+                    signMode = CosmosStakingHelper.SIGN_MODE_DIRECT,
+                )
         }
 
     /**
      * Shared SignDoc assembly for both signing schemes. The validator preflight, encoder dispatch
      * and gas/fee scaling are pubkey-independent — only the AuthInfo's pubkey `Any` URL differs, so
-     * the scheme reaches here via [pubKeyTypeUrl].
+     * the scheme reaches here via [signerKey].
      */
     private fun buildSignDirect(
         payload: CosmosStakingPayload,
         chain: Chain,
         delegatorAddress: String,
-        pubKey: ByteArray,
-        pubKeyTypeUrl: String,
+        signerKey: SignerKey,
         chainSpecific: BlockChainSpecific.Cosmos,
     ): SignDirectProto {
         val entry = CosmosStakingConfig.entryFor(chain)
@@ -149,12 +163,13 @@ object CosmosStakingSignDataResolver {
         val bodyBytes = CosmosStakingHelper.buildTxBodyMulti(msgsAny, memo = "")
         val authInfoBytes =
             CosmosStakingHelper.buildAuthInfo(
-                pubKey = pubKey,
+                pubKey = signerKey.pubKey,
                 sequence = chainSpecific.sequence.toLong(),
                 gasLimit = gasLimit,
                 feeDenom = entry.feeDenom,
                 feeAmount = feeAmount,
-                pubKeyTypeUrl = pubKeyTypeUrl,
+                pubKeyTypeUrl = signerKey.typeUrl,
+                signMode = signerKey.signMode,
             )
 
         return SignDirectProto(

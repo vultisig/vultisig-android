@@ -14,32 +14,12 @@ class QbtcProofModelsTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `padSigHex left-pads shorter values to the target width`() {
-        assertEquals("0".repeat(44) + "abcd", padSigHex("abcd", 24))
-        assertEquals("0".repeat(62) + "ff", padSigHex("ff", 32))
-        assertEquals("0".repeat(48), padSigHex("", 24))
-    }
-
-    @Test
-    fun `padSigHex returns at-width values unchanged`() {
-        val exact = "ab".repeat(24)
-        assertEquals(exact, padSigHex(exact, 24))
-    }
-
-    @Test
-    fun `padSigHex never truncates an over-width value`() {
-        val over = "ab".repeat(32) // 64 chars, wider than the 24-byte target
-        assertEquals(over, padSigHex(over, 24))
-    }
-
-    @Test
     fun `ClaimProofRequest serializes to the snake_case wire contract`() {
         val request =
             ClaimProofRequest.create(
-                rHex = "deadbeef",
-                sHex = "cafebabe",
-                compressedPubkeyHex =
-                    "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+                signature =
+                    QbtcClaimBtcRoundResult(rHex = "01", sHex = "02", recoveryIdHex = "00"),
+                bitcoinAddress = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
                 utxos = listOf(ClaimableUtxo(txid = "aa".repeat(32), vout = 0, amount = 60_000)),
                 claimerAddress = "qbtc1abc",
                 chainId = QbtcNetworkConfig.CHAIN_ID,
@@ -49,9 +29,8 @@ class QbtcProofModelsTest {
 
         assertEquals(
             setOf(
-                "signature_r",
-                "signature_s",
-                "public_key",
+                "signature",
+                "bitcoin_address",
                 "utxos",
                 "claimer_address",
                 "chain_id",
@@ -59,48 +38,54 @@ class QbtcProofModelsTest {
             ),
             decoded.keys,
         )
-        // r padded to 24 bytes (48 hex), s padded to 32 bytes (64 hex).
-        assertEquals("0".repeat(40) + "deadbeef", request.signatureR)
-        assertEquals("0".repeat(56) + "cafebabe", request.signatureS)
+        // Header 31 (P2PKH, recid 0), then r and s left-padded to 32 bytes each.
+        assertEquals(
+            "HwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=",
+            request.signature,
+        )
+        assertEquals("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", request.bitcoinAddress)
         assertTrue(request.broadcast)
         assertEquals("qbtc", request.chainId)
-        assertEquals(1, request.utxos.size)
-        assertEquals(0, request.utxos.first().vout)
+        assertEquals(listOf(ClaimProofUtxoRef("aa".repeat(32), 0)), request.utxos)
     }
 
     @Test
-    fun `ClaimProofResponse decodes the proof service body`() {
+    fun `ClaimProofResponse decodes the echoed claim`() {
         val body =
             """
             {
               "proof": "ff00",
-              "message_hash": "${"bb".repeat(32)}",
-              "address_hash": "${"cc".repeat(20)}",
-              "qbtc_address_hash": "${"dd".repeat(32)}",
               "pub_key_hash_sha256": "${"ee".repeat(32)}",
-              "utxos": [{"txid": "${"aa".repeat(32)}"}],
+              "message_text": "qbtc-claim-v1|qbtc|1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2|qbtc1abc",
+              "bitcoin_address": "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
               "claimer_address": "qbtc1abc",
+              "utxos": [{"txid": "${"aa".repeat(32)}"}],
               "tx_hash": "${"ab".repeat(32)}"
             }
             """
                 .trimIndent()
         val response = json.decodeFromString(ClaimProofResponse.serializer(), body)
-        assertEquals("ff00", response.proof)
-        assertEquals("bb".repeat(32), response.messageHash)
-        assertEquals("cc".repeat(20), response.addressHash)
-        assertEquals("dd".repeat(32), response.qbtcAddressHash)
+        assertEquals(
+            "qbtc-claim-v1|qbtc|1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2|qbtc1abc",
+            response.messageText,
+        )
+        assertEquals("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", response.bitcoinAddress)
+        assertEquals("qbtc1abc", response.claimerAddress)
+        assertNull(response.receiverAddress)
         assertEquals("ab".repeat(32), response.txHash)
     }
 
     @Test
-    fun `ClaimProofResponse tolerates a missing tx_hash`() {
-        val body =
-            """
-            {"proof":"ff00","message_hash":"${"bb".repeat(32)}","address_hash":"${"cc".repeat(20)}","qbtc_address_hash":"${"dd".repeat(32)}"}
-            """
-                .trimIndent()
-        val response = json.decodeFromString(ClaimProofResponse.serializer(), body)
-        assertNull(response.txHash)
+    fun `ClaimProofResponse accepts a tx_hash-only broadcast answer`() {
+        val response =
+            json.decodeFromString(
+                ClaimProofResponse.serializer(),
+                """{"tx_hash":"${"ab".repeat(32)}"}""",
+            )
+        assertEquals("ab".repeat(32), response.txHash)
+        assertNull(response.messageText)
+        assertNull(response.bitcoinAddress)
+        assertNull(response.claimerAddress)
     }
 
     @Test
