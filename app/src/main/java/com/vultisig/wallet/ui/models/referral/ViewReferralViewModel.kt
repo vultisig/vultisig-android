@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vultisig.wallet.data.api.ThorChainApi
+import com.vultisig.wallet.data.api.models.thorchain.ThorOwnerData
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.repositories.ReferralCodeSettingsRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
@@ -16,11 +17,12 @@ import com.vultisig.wallet.ui.navigation.Destination.Companion.ARG_VAULT_ID
 import com.vultisig.wallet.ui.navigation.Navigator
 import com.vultisig.wallet.ui.navigation.Route
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.math.BigInteger
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,17 +89,11 @@ constructor(
             }
 
             try {
-                val referralDetails =
+                val (referralDetails, formattedRewards) =
                     withContext(Dispatchers.IO) {
-                        thorChainApi.getReferralCodeInfo(vaultReferralCode)
+                        val details = thorChainApi.getReferralCodeInfo(vaultReferralCode)
+                        details to formatLifetimeEarnings(details)
                     }
-
-                val rewards =
-                    referralDetails.affiliateCollectorRune.toBigIntegerOrNull() ?: BigInteger.ZERO
-                val ticker = CoinType.THORCHAIN.symbol
-
-                val formattedRewards =
-                    "${CoinType.THORCHAIN.toValue(rewards).toPlainString()} $ticker"
 
                 state.update {
                     it.copy(
@@ -120,7 +116,7 @@ constructor(
                     )
                 }
             } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (t is CancellationException) throw t
                 Timber.e(t)
                 state.update {
                     it.copy(
@@ -132,6 +128,30 @@ constructor(
             }
         }
     }
+
+    private suspend fun formatLifetimeEarnings(details: ThorOwnerData): String =
+        try {
+            val earnedRune =
+                CoinType.THORCHAIN.toValue(thorChainApi.getAffiliateEarnedRune(details.name))
+            val preferredAsset = details.preferredAsset
+            if (preferredAsset.isBlank() || preferredAsset == RUNE_PAYOUT_ASSET) {
+                "${earnedRune.stripTrailingZeros().toPlainString()} ${CoinType.THORCHAIN.symbol}"
+            } else {
+                val pool = requireNotNull(thorChainApi.getPool(preferredAsset))
+                val earnedAsset =
+                    earnedRune
+                        .multiply(requireNotNull(pool.balanceAsset).toBigDecimal())
+                        .divide(requireNotNull(pool.balanceRune).toBigDecimal(), THORCHAIN_DECIMALS, RoundingMode.DOWN)
+                        .stripTrailingZeros()
+                val ticker = preferredAsset.substringAfter('.').substringBefore('-')
+                "${earnedAsset.toPlainString()} $ticker"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e)
+            NO_VALUE
+        }
 
     private fun calculateExpiration(expiryBlock: Long, currentBlock: Long): String {
         val remainingBlocks = maxOf(expiryBlock - currentBlock, 0)
@@ -208,7 +228,7 @@ constructor(
 
                     onLoadReferralCodeInfo()
                 } catch (t: Throwable) {
-                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    if (t is CancellationException) throw t
                     Timber.e(t)
                 }
             }
@@ -217,5 +237,8 @@ constructor(
 
     private companion object {
         const val BLOCKS_PER_DAY = (60 / 6) * 60 * 24
+        const val RUNE_PAYOUT_ASSET = "."
+        const val THORCHAIN_DECIMALS = 8
+        const val NO_VALUE = "-"
     }
 }
