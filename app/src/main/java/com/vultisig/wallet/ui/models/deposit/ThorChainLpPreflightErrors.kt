@@ -23,4 +23,8 @@ internal fun ThorChainLpPreflightBlock.toError(): InvalidTransactionDataExceptio
             InvalidTransactionDataException(
                 UiText.FormattedText(R.string.deposit_error_pool_staged_unpaired, listOf(pool))
             )
+        is ThorChainLpPreflightBlock.WithdrawStatusUnavailable ->
+            InvalidTransactionDataException(
+                UiText.StringResource(R.string.deposit_error_thorchain_inbound_unavailable)
+            )
     }

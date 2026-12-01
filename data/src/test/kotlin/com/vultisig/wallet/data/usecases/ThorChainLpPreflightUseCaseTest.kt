@@ -4,6 +4,7 @@ import com.vultisig.wallet.data.api.ThorChainApi
 import com.vultisig.wallet.data.api.models.thorchain.THORChainInboundAddress
 import com.vultisig.wallet.data.api.models.thorchain.ThorChainPoolJson
 import com.vultisig.wallet.data.repositories.ThorMimirRepository
+import com.vultisig.wallet.data.repositories.ThorMimirRepositoryImpl
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -13,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.TestTimeSource
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -35,6 +37,7 @@ internal class ThorChainLpPreflightUseCaseTest {
         coEvery { api.getPool(any()) } returns availablePool(POOL_USDT)
         coEvery { api.getTHORChainInboundAddresses() } returns
             listOf(inbound("ETH"), inbound("SOL"))
+        coEvery { api.getLastBlock() } returns HEIGHT
     }
 
     @Test
@@ -327,6 +330,104 @@ internal class ThorChainLpPreflightUseCaseTest {
         )
     }
 
+    @Test
+    fun `withdraw passes with every withdraw key off`() = runTest {
+        coEvery { api.getMimir() } returns withdrawKeys("ETH").associateWith { 0L }
+
+        assertNull(useCaseWithMimirFromApi().checkWithdraw(POOL_USDT))
+        coVerify(exactly = 0) { api.getTHORChainInboundAddresses() }
+    }
+
+    @Test
+    fun `withdraw is refused on each LP pause and chain halt key`() = runTest {
+        listOf(POOL_USDT to "ETH", POOL_TCY to "THOR").forEach { (pool, chain) ->
+            withdrawKeys(chain).forEach { key ->
+                coEvery { api.getMimir() } returns mapOf(key to 1L)
+
+                assertChainHalted(chain, useCaseWithMimirFromApi().checkWithdraw(pool))
+            }
+        }
+    }
+
+    @Test
+    fun `withdraw is not blocked by trading halts or a deposit pause`() = runTest {
+        coEvery { api.getMimir() } returns
+            mapOf(
+                "HALTTRADING" to 1L,
+                "HALTETHTRADING" to 1L,
+                "PAUSELPDEPOSIT-ETH-USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7" to 1L,
+            )
+
+        assertNull(useCaseWithMimirFromApi().checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw reads mimir past the cache`() = runTest {
+        val useCase = useCaseWithMimirFromApi()
+        coEvery { api.getMimir() } returns emptyMap()
+        assertNull(useCase.checkWithdraw(POOL_USDT))
+
+        coEvery { api.getMimir() } returns mapOf("PAUSELPETH" to 1L)
+
+        assertChainHalted("ETH", useCase.checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw reads each halt against the block height`() = runTest {
+        listOf(
+                mapOf("NODEPAUSECHAINGLOBAL" to HEIGHT) to true,
+                mapOf("NODEPAUSECHAINGLOBAL" to HEIGHT - 1) to false,
+                mapOf("HALTETHCHAIN" to HEIGHT) to true,
+                mapOf("HALTETHCHAIN" to HEIGHT + 1) to false,
+            )
+            .forEach { (values, isRefused) ->
+                coEvery { api.getMimir() } returns values
+
+                val block = useCaseWithMimirFromApi().checkWithdraw(POOL_USDT)
+
+                assertEquals(isRefused, block != null, "$values")
+            }
+    }
+
+    @Test
+    fun `withdraw is refused without a block height`() = runTest {
+        coEvery { api.getMimir() } returns emptyMap()
+        coEvery { api.getLastBlock() } returns 0L
+
+        assertStatusUnavailable(POOL_USDT, useCaseWithMimirFromApi().checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw from a pool id with no chain prefix is refused`() = runTest {
+        coEvery { api.getMimir() } returns emptyMap()
+
+        listOf("", "ETH", ".ETH").forEach { pool ->
+            assertStatusUnavailable(pool, useCaseWithMimirFromApi().checkWithdraw(pool))
+        }
+    }
+
+    @Test
+    fun `withdraw is refused when mimir cannot be read`() = runTest {
+        coEvery { api.getMimir() } throws RuntimeException("thornode down")
+
+        assertStatusUnavailable(POOL_USDT, useCaseWithMimirFromApi().checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw propagates CancellationException from the mimir read`() = runTest {
+        coEvery { api.getMimir() } throws CancellationException("cancelled")
+
+        assertFailsWith<CancellationException> { useCaseWithMimirFromApi().checkWithdraw(POOL_USDT) }
+    }
+
+    private fun useCaseWithMimirFromApi() =
+        ThorChainLpPreflightUseCaseImpl(api, ThorMimirRepositoryImpl(api, TestTimeSource()))
+
+    private fun assertStatusUnavailable(pool: String, block: ThorChainLpPreflightBlock?) {
+        assertTrue(block is ThorChainLpPreflightBlock.WithdrawStatusUnavailable)
+        assertEquals(pool, block.pool)
+    }
+
     private fun givenEthInbound(eth: THORChainInboundAddress) {
         coEvery { api.getTHORChainInboundAddresses() } returns listOf(eth, inbound("SOL"))
     }
@@ -362,5 +463,9 @@ internal class ThorChainLpPreflightUseCaseTest {
         const val POOL_USDT = "ETH.USDT-0xdac17f958d2ee523a2206206994597c13d831ec7"
         const val POOL_SOL = "SOL.SOL"
         const val POOL_TCY = "THOR.TCY"
+        const val HEIGHT = 1_000L
+
+        fun withdrawKeys(chain: String) =
+            listOf("PAUSELP", "PAUSELP$chain", "HALTCHAINGLOBAL", "HALT${chain}CHAIN", "SOLVENCYHALT${chain}CHAIN")
     }
 }
