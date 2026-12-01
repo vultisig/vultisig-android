@@ -89,18 +89,17 @@ constructor(
             }
 
             try {
-                val (referralDetails, formattedRewards) =
+                val referralDetails =
                     withContext(Dispatchers.IO) {
-                        val details = thorChainApi.getReferralCodeInfo(vaultReferralCode)
-                        details to formatLifetimeEarnings(details)
+                        thorChainApi.getReferralCodeInfo(vaultReferralCode)
                     }
 
-                state.update {
-                    it.copy(
-                        rewardsReferral = formattedRewards,
-                        referralVaultExpiration = "",
-                        isLoadingRewards = false,
-                    )
+                launch {
+                    val formattedRewards =
+                        withContext(Dispatchers.IO) { formatLifetimeEarnings(referralDetails) }
+                    state.update {
+                        it.copy(rewardsReferral = formattedRewards, isLoadingRewards = false)
+                    }
                 }
 
                 val currentBlock = thorChainApi.getLastBlock()
@@ -111,7 +110,6 @@ constructor(
                 state.update {
                     it.copy(
                         isLoadingExpirationDate = false,
-                        isLoadingRewards = false,
                         referralVaultExpiration = expirationDate,
                     )
                 }
