@@ -28,8 +28,12 @@ import wallet.core.jni.proto.Bitcoin
 
 /**
  * The Zcash v5 golden vectors (`/zcash/zcash-v5-golden.json`) through [UtxoHelper] with real
- * WalletCore: address scripts, RFC6979 signing, DER verification, and for the first fixture the
- * planner and branch-id stamping of a native send. Instrumented because all of those are JNI.
+ * WalletCore: address scripts, RFC6979 signing, DER verification, and the planner and branch-id
+ * stamping of a native send over the fixtures' UTXOs. Instrumented because all of those are JNI.
+ *
+ * The vectors are mainnet transactions that paid ZIP 317's 5,000 zats per action, so only the
+ * fixed-plan path ([signingInput]) reproduces their bytes. A native send re-plans at ZIP 2009's
+ * 1,000 zats per action and is checked against that plan instead.
  */
 class ZcashV5SigningTest {
 
@@ -63,17 +67,37 @@ class ZcashV5SigningTest {
     }
 
     @Test
-    fun nativeSendHashesAndCompilesTheFirstFixture() {
+    fun nativeSendPlansAtTheZip2009FeeAndCompilesToV5() {
         val fixture = fixtures.single { it.string("name") == "one_input_with_change_nu63" }
         val payload = nativeSendPayload(fixture)
+        val helper = helper(fixture)
 
-        assertEquals(
-            fixture.expected.getValue("sighashes").strings(),
-            helper(fixture).getPreSignedImageHash(payload),
+        // 1 input / 2 outputs: 2,000 required, 226 vbytes x 9 zats/byte. Same vector as
+        // ZcashZip317PlanTest and the SDK/iOS fee tests.
+        val plan = helper.getBitcoinTransactionPlan(payload)
+        assertEquals(2_034L, plan.fee)
+        assertEquals(600_000L, plan.amount)
+        assertEquals(397_966L, plan.change)
+
+        val key = privateKey(fixture)
+        val sighashes = helper.getPreSignedImageHash(payload)
+        assertEquals(1, sighashes.size)
+        val signatures =
+            sighashes.associateWith {
+                keysignResponse(Numeric.toHexStringNoPrefix(key.signAsDER(hex(it))))
+            }
+        val result = helper.getSignedTransaction(payload, signatures)
+
+        val outputs = fixture.expected.getValue("outputs").jsonArray.map { it.jsonObject }
+        assertTrue(result.rawTransaction, result.rawTransaction.startsWith("050000800a27a726"))
+        assertTrue(
+            result.rawTransaction,
+            result.rawTransaction.contains(txOutput(plan.amount, outputs[0].string("script"))),
         )
-        val result = helper(fixture).getSignedTransaction(payload, signedSighashes(fixture))
-        assertEquals(fixture.expected.string("raw"), result.rawTransaction)
-        assertEquals(fixture.expected.string("txid"), result.transactionHash)
+        assertTrue(
+            result.rawTransaction,
+            result.rawTransaction.contains(txOutput(plan.change, outputs[1].string("script"))),
+        )
     }
 
     // A THORChain/Maya ZEC swap is a native send carrying its memo; the memo reaches the v5
@@ -242,6 +266,12 @@ class ZcashV5SigningTest {
     private fun JsonObject.long(key: String): Long = getValue(key).jsonPrimitive.long
 
     private fun JsonElement.strings(): List<String> = jsonArray.map { it.jsonPrimitive.content }
+
+    /** A serialized transparent output: 8-byte LE value, compact script length, script. */
+    private fun txOutput(value: Long, script: String): String =
+        Numeric.toHexStringNoPrefix(
+            ByteArray(Long.SIZE_BYTES) { i -> (value ushr (i * Long.SIZE_BYTES)).toByte() }
+        ) + "%02x".format(script.length / 2) + script
 
     private fun hex(value: String): ByteArray = Numeric.hexStringToByteArray(value)
 }
