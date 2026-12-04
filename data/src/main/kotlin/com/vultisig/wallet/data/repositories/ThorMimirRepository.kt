@@ -33,15 +33,6 @@ interface ThorMimirRepository {
     suspend fun isLpHalted(chainPrefix: String): Boolean
 
     /**
-     * True when thornode refuses an LP withdraw from a [chainPrefix] pool: `IsLPPaused` (`PAUSELP`,
-     * `PAUSELP<CHAIN>`) or `IsChainHalted` (`HALTCHAINGLOBAL`, `NODEPAUSECHAINGLOBAL`,
-     * `HALT<CHAIN>CHAIN`, `SOLVENCYHALT<CHAIN>CHAIN`), each read against the current block height. A
-     * trading halt does not refuse one. Reads mimir fresh, past the cache, and throws when mimir or
-     * the height cannot be read.
-     */
-    suspend fun isLpWithdrawPaused(chainPrefix: String): Boolean
-
-    /**
      * Whether THORChain currently accepts resting limit orders, gated on the `EnableAdvSwapQueue`
      * mimir. Fails closed — any network or parse failure, and any value other than exactly `1`,
      * returns `false`: a `=<` order placed while the queue is disabled can execute as an
@@ -87,24 +78,6 @@ constructor(private val thorChainApi: ThorChainApi, private val timeSource: Time
         return mimir.isOn("HALT${upper}LP") || mimir.isOn("HALT${upper}CHAIN")
     }
 
-    override suspend fun isLpWithdrawPaused(chainPrefix: String): Boolean {
-        val mimir = mimir(forceRefresh = true)
-        val height = thorChainApi.getLastBlock()
-        check(height > 0) { "No THORChain block height" }
-        val chain = chainPrefix.uppercase()
-        // thornode pauses chains until NodePauseChainGlobal's height and halts from every other
-        // key's height on (keeper_halt.go).
-        if ((mimir[KEY_NODE_PAUSE] ?: 0L) >= height) return true
-        return listOf(
-                KEY_GLOBAL_LP_PAUSE,
-                "PAUSELP$chain",
-                "HALTCHAINGLOBAL",
-                "HALT${chain}CHAIN",
-                "SOLVENCYHALT${chain}CHAIN",
-            )
-            .any { (mimir[it] ?: 0L) in 1L..height }
-    }
-
     private suspend fun mimir(forceRefresh: Boolean = false): Map<String, Long> =
         mutex.withLock {
             val current = cached
@@ -134,6 +107,5 @@ constructor(private val thorChainApi: ThorChainApi, private val timeSource: Time
         const val KEY_GLOBAL_LP_PAUSE = "PAUSELP"
         const val KEY_PER_POOL_LP_DEPOSIT_PAUSE = "PAUSELPDEPOSIT"
         const val KEY_ADVANCED_SWAP_QUEUE = "EnableAdvSwapQueue"
-        const val KEY_NODE_PAUSE = "NODEPAUSECHAINGLOBAL"
     }
 }

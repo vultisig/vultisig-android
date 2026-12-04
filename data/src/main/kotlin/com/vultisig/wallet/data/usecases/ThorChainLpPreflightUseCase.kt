@@ -24,12 +24,10 @@ sealed class ThorChainLpPreflightBlock {
     /**
      * The pool asset's chain refuses the add: mimir `HALT<CHAIN>LP`/`HALT<CHAIN>CHAIN`, or — for a
      * RUNE-side add — its `/thorchain/inbound_addresses` entry reporting a chain halt, a trading
-     * halt, or paused LP actions. A withdraw is refused on [ThorMimirRepository.isLpWithdrawPaused].
+     * halt, or paused LP actions. A withdraw is refused only on that inbound entry's paused LP
+     * actions.
      */
     data class ChainLpHalted(val chainPrefix: String) : ThorChainLpPreflightBlock()
-
-    /** A withdraw's chain status could not be read, so whether thornode would take it is unknown. */
-    data class WithdrawStatusUnavailable(val pool: String) : ThorChainLpPreflightBlock()
 
     /** Pool exists but its `status` takes no adds at all (typically `Suspended`). */
     data class PoolNotAvailable(val pool: String, val status: String?) :
@@ -75,10 +73,10 @@ interface ThorChainLpPreflightUseCase {
     ): ThorChainLpPreflightBlock?
 
     /**
-     * Returns [ThorChainLpPreflightBlock.ChainLpHalted] when thornode would reject a withdraw from
-     * [pool] ([ThorMimirRepository.isLpWithdrawPaused]). Unlike [invoke] this fails closed: an
-     * unreadable mimir or block height, or a [pool] with no chain prefix, returns
-     * [ThorChainLpPreflightBlock.WithdrawStatusUnavailable]. `null` means the withdraw is allowed.
+     * Returns [ThorChainLpPreflightBlock.ChainLpHalted] when the `/thorchain/inbound_addresses` entry
+     * for [pool]'s chain reports paused LP actions (thornode's `IsLPPaused`). Any other refusal fails
+     * the native withdraw for at most its fee, so it is not checked. THORChain's own pools have no
+     * inbound entry and pass, as does a failed read. `null` means the withdraw is allowed.
      */
     suspend fun checkWithdraw(pool: String): ThorChainLpPreflightBlock?
 }
@@ -128,13 +126,13 @@ constructor(
 
     override suspend fun checkWithdraw(pool: String): ThorChainLpPreflightBlock? {
         val chainPrefix = pool.chainPrefix()
-        if (chainPrefix.isEmpty()) return ThorChainLpPreflightBlock.WithdrawStatusUnavailable(pool)
-        val isPaused = probe { mimirRepository.isLpWithdrawPaused(chainPrefix) }
-        return when (isPaused) {
-            false -> null
-            true -> ThorChainLpPreflightBlock.ChainLpHalted(chainPrefix)
-            null -> ThorChainLpPreflightBlock.WithdrawStatusUnavailable(pool)
+        val isLpPaused = probe {
+            thorChainApi
+                .getTHORChainInboundAddresses()
+                .firstOrNull { it.chain.equals(chainPrefix, ignoreCase = true) }
+                ?.chainLPActionsPaused
         }
+        return if (isLpPaused == true) ThorChainLpPreflightBlock.ChainLpHalted(chainPrefix) else null
     }
 
     private suspend fun isInboundHalted(chainPrefix: String): Boolean? =
