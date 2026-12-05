@@ -201,6 +201,7 @@ constructor(
                         lpPoolIdProvider = context.lpPoolId,
                         stateProvider = context.state,
                         accountsRepository = accountsRepository,
+                        thorChainLpPreflight = thorChainLpPreflight,
                         blockChainSpecificRepository = context.blockChainSpecificRepository,
                         calculateGasFee = context.calculateGasFee,
                         getFeesFiatValue = context.getFeesFiatValue,
