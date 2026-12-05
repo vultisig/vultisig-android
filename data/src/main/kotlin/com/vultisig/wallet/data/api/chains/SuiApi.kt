@@ -414,7 +414,7 @@ internal class SuiApiImpl @Inject constructor(http: HttpClient, private val json
             throw SuiRpcException("unexpected response shape: ${e.message}", cause = e)
         }
 
-    private companion object {
+    internal companion object {
         const val NATIVE_SUI_COIN_TYPE = "0x2::sui::SUI"
 
         /** Page size for the coin-object connection, matching the old JSON-RPC default. */

@@ -621,11 +621,12 @@ constructor(
                                 ticker = token.ticker,
                             )
                         if (shortfall != null) {
+                            val recipient = dstAddress?.takeIf { it.isNotBlank() } ?: throw shortfall
                             val send =
                                 SuiAddressBalanceSendPreparer(suiApi)
                                     .prepare(
                                         coin = token,
-                                        recipient = dstAddress ?: address,
+                                        recipient = recipient,
                                         amount = amount,
                                         coins = loadedCoins,
                                         isMax = isMaxAmountEnabled,

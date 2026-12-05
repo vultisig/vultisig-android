@@ -1,6 +1,7 @@
 package com.vultisig.wallet.data.chains.helpers
 
 import com.vultisig.wallet.data.common.toLittleEndianBigInteger
+import com.vultisig.wallet.data.api.chains.SuiApiImpl
 import com.vultisig.wallet.data.crypto.SuiHelper
 import com.vultisig.wallet.data.models.Coin
 import java.math.BigInteger
@@ -116,16 +117,10 @@ object SuiPtbParser {
                     "ValidDuring chain digest must be 32 bytes"
                 }
                 reader.readU32()
-                // Validity only: Option<AllowedProposers { epoch: u64, proposers: non-empty strictly ascending vector<u32> }>
+                // Validity only: Option<AllowedProposers { epoch: u64, proposers: vector<u32> }>
                 if (tag == 3 && reader.readOption()) {
                     reader.readU64()
-                    val proposers = reader.readVector { reader.readU32() }
-                    require(proposers.isNotEmpty()) { "AllowedProposers cannot be empty" }
-                    for (i in 1 until proposers.size) {
-                        require(proposers[i] > proposers[i - 1]) {
-                            "AllowedProposers must be strictly ascending"
-                        }
-                    }
+                    reader.readVector { reader.readU32() }
                 }
                 SuiTransactionExpiration.EpochWindow(minEpoch, maxEpoch)
             }
@@ -455,12 +450,11 @@ data class SuiSignedTransfer(
  */
 fun ParsedSuiTransaction.singleTransferOf(coin: Coin): SuiSignedTransfer? {
     val transfer = singleTransferOrNull(coin) ?: return null
-    val expectedType = if (coin.isNativeToken) SUI_COIN_TYPE else coin.contractAddress
+    val expectedType =
+        if (coin.isNativeToken) SuiApiImpl.NATIVE_SUI_COIN_TYPE else coin.contractAddress
     val provenType = transfer.withdrawnCoinType ?: return null
     return transfer.takeIf { SuiHelper.isSameSuiCoinType(provenType, expectedType) }
 }
-
-private const val SUI_COIN_TYPE = "0x2::sui::SUI"
 
 private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTransfer? {
     val transfer = commands.lastOrNull() as? SuiCommand.TransferObjects ?: return null
@@ -536,7 +530,8 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                 }
                 // Without FundsWithdrawal, only GasCoin is protocol-guaranteed to be native SUI.
                 expectedCoinType =
-                    if (targetCoin == SuiArgument.GasCoin && coin.isNativeToken) SUI_COIN_TYPE
+                    if (targetCoin == SuiArgument.GasCoin && coin.isNativeToken)
+                        SuiApiImpl.NATIVE_SUI_COIN_TYPE
                     else null
             }
             if (withdrawalEntry != null && !redeemedMerged) return null

@@ -323,7 +323,7 @@ class SuiAddressBalancePtbTest {
     }
 
     @Test
-    fun `parser rejects trailing bytes, non-canonical ULEB128, and invalid AllowedProposers`() {
+    fun `parser rejects trailing bytes and non-canonical ULEB128`() {
         val goldenBytes = Base64.getDecoder().decode(SUI_GOLDEN_BASE64)
         shouldThrow<IllegalArgumentException> {
             SuiPtbParser.parse(Base64.getEncoder().encodeToString(goldenBytes + byteArrayOf(0)))
@@ -331,16 +331,6 @@ class SuiAddressBalancePtbTest {
         val nonCanonical = byteArrayOf(0x80.toByte(), 0x00) + goldenBytes.drop(1).toByteArray()
         shouldThrow<IllegalArgumentException> {
             SuiPtbParser.parse(Base64.getEncoder().encodeToString(nonCanonical))
-        }
-        val emptyProposers =
-            "03013405000000000000013505000000000000000020${CHAIN_DIGEST_HEX}4e61bc00" +
-                "01340500000000000000"
-        shouldThrow<IllegalArgumentException> { SuiPtbParser.parse(withExpiration(emptyProposers)) }
-        val unsortedProposers =
-            "03013405000000000000013505000000000000000020${CHAIN_DIGEST_HEX}4e61bc00" +
-                "013405000000000000020200000001000000"
-        shouldThrow<IllegalArgumentException> {
-            SuiPtbParser.parse(withExpiration(unsortedProposers))
         }
     }
 

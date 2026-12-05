@@ -2,6 +2,7 @@ package com.vultisig.wallet.data.blockchain.sui
 
 import com.vultisig.wallet.data.api.chains.SuiAddressBalanceContext
 import com.vultisig.wallet.data.api.chains.SuiApi
+import com.vultisig.wallet.data.api.chains.SuiApiImpl.Companion.NATIVE_SUI_COIN_TYPE
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.MIN_NETWORK_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.SUI_DEFAULT_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.safeGasBudget
@@ -17,7 +18,6 @@ import java.security.SecureRandom
 import timber.log.Timber
 import vultisig.keysign.v1.SuiCoin
 
-private const val NATIVE_SUI_COIN_TYPE = "0x2::sui::SUI"
 private const val FALLBACK_BUDGET_MARGIN_PERCENT = 15
 private const val MAX_RESIMULATION_ROUNDS = 3
 
