@@ -493,6 +493,19 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                 pureInput(split.amounts.singleOrNull() ?: return null, type = "u64")
                     ?.toBigIntegerOrNull() ?: return null
             val targetCoin = split.coin
+            val validTarget =
+                targetCoin == SuiArgument.GasCoin ||
+                    (targetCoin is SuiArgument.Input &&
+                        inputs.getOrNull(targetCoin.index) is SuiPtbInput.Object)
+            if (!validTarget) return null
+            val seenCoinInputs = mutableSetOf<Int>()
+            if (targetCoin is SuiArgument.Input) seenCoinInputs += targetCoin.index
+
+            fun validMergeCoinInput(arg: SuiArgument): Boolean =
+                arg is SuiArgument.Input &&
+                    inputs.getOrNull(arg.index) is SuiPtbInput.Object &&
+                    seenCoinInputs.add(arg.index)
+
             val prefix = commands.subList(0, splitIndex)
             var redeemedMerged = false
             val expectedCoinType: String?
@@ -502,8 +515,12 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                 if (!prefix[0].isMatchingRedeemFunds(wIndex, withdrawal.coinType)) return null
                 val merge = prefix[1] as? SuiCommand.MergeCoins ?: return null
                 if (merge.destination != targetCoin) return null
-                if (merge.sources.none { it == SuiArgument.Result(0) }) return null
-                if (!merge.sources.all { it == SuiArgument.Result(0) || it is SuiArgument.Input }) {
+                if (merge.sources.count { it == SuiArgument.Result(0) } != 1) return null
+                if (
+                    !merge.sources.all {
+                        it == SuiArgument.Result(0) || validMergeCoinInput(it)
+                    }
+                ) {
                     return null
                 }
                 redeemedMerged = true
@@ -513,7 +530,9 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                 if (prefix.size == 1) {
                     val merge = prefix[0] as? SuiCommand.MergeCoins ?: return null
                     if (merge.destination != targetCoin) return null
-                    if (!merge.sources.all { it is SuiArgument.Input }) return null
+                    if (merge.sources.isEmpty() || !merge.sources.all(::validMergeCoinInput)) {
+                        return null
+                    }
                 }
                 // Without FundsWithdrawal, only GasCoin is protocol-guaranteed to be native SUI.
                 expectedCoinType =

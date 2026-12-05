@@ -85,6 +85,8 @@ data class BlockChainSpecificAndUtxo(
      * objects.
      */
     val suiSignData: String? = null,
+    /** Transfer amount encoded inside [suiSignData], so native MAX stages the exact signed amount. */
+    val suiSignedAmount: BigInteger? = null,
 )
 
 interface BlockChainSpecificRepository {
@@ -635,6 +637,7 @@ constructor(
                                     coins = emptyList(),
                                 ),
                                 suiSignData = send.transactionBytes,
+                                suiSignedAmount = send.amount,
                             )
                         }
                     }

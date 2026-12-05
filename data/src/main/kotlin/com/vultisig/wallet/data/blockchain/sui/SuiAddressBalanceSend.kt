@@ -25,6 +25,7 @@ private const val MAX_RESIMULATION_ROUNDS = 3
 internal data class SuiAddressBalanceSend(
     /** Base64 `TransactionData` BCS bytes every co-signer signs verbatim. */
     val transactionBytes: String,
+    val amount: BigInteger,
     val gasBudget: BigInteger,
     val referenceGasPrice: BigInteger,
 )
@@ -132,6 +133,7 @@ internal class SuiAddressBalanceSendPreparer(
             if (sameShape) {
                 return SuiAddressBalanceSend(
                     transactionBytes = SuiAddressBalancePtb.encodeBase64(current),
+                    amount = current.amount,
                     gasBudget = nextBudget,
                     referenceGasPrice = context.referenceGasPrice,
                 )

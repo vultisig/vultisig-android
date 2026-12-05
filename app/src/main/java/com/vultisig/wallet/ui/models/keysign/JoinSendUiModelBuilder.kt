@@ -143,10 +143,12 @@ constructor(
             if (signAmino != null) signAmino.singleAminoSendTransfer(expectedCosmosDenom)
             else signDirectMessage?.singleMsgSendTransfer(expectedCosmosDenom)
 
-        // A Sui PTB is signed verbatim, so recipient and amount must come from the verified signed
-        // transfer graph — never fall back to the initiator's unsigned toAddress / toAmount copy.
-        val isSuiSignData = payload.signSui != null
-        val signedSuiPtb = payload.signSui?.unsignedTxMsg?.let(::parseSuiPtbOrNull)
+        // A Sui PTB is signed verbatim on Sui only, so recipient and amount must come from the
+        // verified signed transfer graph — never fall back to unsigned initiator copy, and never
+        // let a stray signSui override display fields on a non-Sui chain.
+        val isSuiSignData = chain == Chain.Sui && payload.signSui != null
+        val signedSuiPtb =
+            if (isSuiSignData) payload.signSui?.unsignedTxMsg?.let(::parseSuiPtbOrNull) else null
         val suiSignedTransfer = signedSuiPtb?.singleTransferOf(payloadToken)
 
         val dstAddress =
@@ -284,7 +286,9 @@ constructor(
         val signDirect = signDirectMessage?.let { json.encodeToString(it) } ?: ""
 
         val signSolana = payload.signSolana?.rawTransactions.orEmpty()
-        val signSui = payload.signSui?.unsignedTxMsg?.takeIf { it.isNotEmpty() }
+        val signSui =
+            if (chain == Chain.Sui) payload.signSui?.unsignedTxMsg?.takeIf { it.isNotEmpty() }
+            else null
         val signRipple = payload.signRipple?.rawJson?.takeIf { it.isNotBlank() }
         val transaction =
             Transaction(

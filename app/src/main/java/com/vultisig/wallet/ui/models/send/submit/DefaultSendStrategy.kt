@@ -10,8 +10,6 @@ import com.vultisig.wallet.data.blockchain.cosmos.TerraClassicTax
 import com.vultisig.wallet.data.blockchain.tron.TRON_STAKING_MEMO_REGEX
 import com.vultisig.wallet.data.chains.helpers.CardanoHelper
 import com.vultisig.wallet.data.chains.helpers.RippleDestinationTag
-import com.vultisig.wallet.data.chains.helpers.SuiPtbParser
-import com.vultisig.wallet.data.chains.helpers.singleTransferOf
 import com.vultisig.wallet.data.models.Account
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
@@ -333,7 +331,7 @@ internal class DefaultSendStrategy(
                         }
                     val suiSignedMaxAmount =
                         if (isMaxAmount && selectedToken.isNativeToken && suiSignData != null) {
-                            SuiPtbParser.parse(suiSignData).singleTransferOf(selectedToken)?.amount
+                            specific.suiSignedAmount
                         } else {
                             null
                         }
