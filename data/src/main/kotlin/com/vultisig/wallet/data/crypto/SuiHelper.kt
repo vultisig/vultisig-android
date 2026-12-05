@@ -69,7 +69,7 @@ object SuiHelper {
         return "0x" + hex.ifEmpty { "0" }
     }
 
-    internal fun isNativeSuiCoinType(coinType: String): Boolean =
+    fun isNativeSuiCoinType(coinType: String): Boolean =
         isSameSuiCoinType(coinType, suiContractAddress)
 
     private fun SuiCoin.isNativeSui(): Boolean = isNativeSuiCoinType(coinType)
@@ -339,6 +339,26 @@ object SuiHelper {
         val selected = selectInputCoins(tokenObjects, amount)
         checkCoinsCover(selected, amount, ticker)
     }
+
+    /**
+     * The error [requireSpendableCoins] raises for these arguments, or null when owned `Coin`
+     * objects alone cover the send and gas — the condition under which the WalletCore Pay/PaySui
+     * path is used.
+     */
+    internal fun coinShortfall(
+        coins: List<SuiCoin>,
+        isNativeToken: Boolean,
+        contractAddress: String,
+        amount: BigInteger,
+        gasBudget: BigInteger,
+        ticker: String,
+    ): IllegalStateException? =
+        try {
+            requireSpendableCoins(coins, isNativeToken, contractAddress, amount, gasBudget, ticker)
+            null
+        } catch (e: IllegalStateException) {
+            e
+        }
 
     /**
      * Fails fast when the [selected] objects cannot cover [target] — the same fail-fast contract as

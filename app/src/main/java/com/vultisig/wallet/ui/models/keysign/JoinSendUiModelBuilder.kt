@@ -7,6 +7,7 @@ import com.vultisig.wallet.data.blockchain.model.VaultData
 import com.vultisig.wallet.data.chains.helpers.RippleDappTransactionDecoder
 import com.vultisig.wallet.data.chains.helpers.SubstrateDappTransactionDecoder
 import com.vultisig.wallet.data.chains.helpers.UtxoHelper
+import com.vultisig.wallet.data.chains.helpers.singleTransferOf
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.Coins
@@ -142,16 +143,24 @@ constructor(
             if (signAmino != null) signAmino.singleAminoSendTransfer(expectedCosmosDenom)
             else signDirectMessage?.singleMsgSendTransfer(expectedCosmosDenom)
 
+        // A Sui PTB is signed verbatim, so recipient and amount must come from the verified signed
+        // transfer graph — never fall back to the initiator's unsigned toAddress / toAmount copy.
+        val isSuiSignData = payload.signSui != null
+        val signedSuiPtb = payload.signSui?.unsignedTxMsg?.let(::parseSuiPtbOrNull)
+        val suiSignedTransfer = signedSuiPtb?.singleTransferOf(payloadToken)
+
         val dstAddress =
             when {
                 substrateDapp != null -> substrateTransfer?.recipient.orEmpty()
                 isCosmosSignDoc -> cosmosSignedTransfer?.recipient.orEmpty()
+                isSuiSignData -> suiSignedTransfer?.recipient.orEmpty()
                 else -> payload.toAddress
             }
         val amount =
             when {
                 substrateDapp != null -> substrateTransfer?.amount ?: BigInteger.ZERO
                 isCosmosSignDoc -> cosmosSignedTransfer?.amount ?: BigInteger.ZERO
+                isSuiSignData -> suiSignedTransfer?.amount ?: BigInteger.ZERO
                 else -> payload.toAmount
             }
 
@@ -160,7 +169,10 @@ constructor(
         // the chain's native denom, label it from the locally known native token so a doctored
         // `decimal` can't rescale the signed integer.
         val displayToken =
-            if (cosmosSignedTransfer != null && expectedCosmosDenom == chain.cosmosNativeDenom) {
+            if (
+                (cosmosSignedTransfer != null && expectedCosmosDenom == chain.cosmosNativeDenom) ||
+                    (suiSignedTransfer != null && payloadToken.isNativeToken)
+            ) {
                 nativeCoin.copy(address = address)
             } else {
                 payloadToken
@@ -192,6 +204,8 @@ constructor(
         // RippleFeeService estimate.
         val rippleDappFeeDrops =
             payload.signRipple?.rawJson?.let { RippleDappTransactionDecoder.feeDrops(it) }
+        // A Sui PTB is signed verbatim too, so its gas budget is the fee ceiling actually signed.
+        val suiSignedGasBudget = signedSuiPtb?.gasBudget
         val gasFee =
             when {
                 chain.standard == TokenStandard.UTXO && chain != Chain.Cardano -> {
@@ -205,6 +219,9 @@ constructor(
 
                 rippleDappFeeDrops != null ->
                     TokenValue(value = rippleDappFeeDrops, token = nativeCoin)
+
+                suiSignedGasBudget != null ->
+                    TokenValue(value = suiSignedGasBudget, token = nativeCoin)
 
                 // The fee service would rebuild a transfer around the payload's (empty) toAddress
                 // to estimate. The initiator already put its Substrate fee estimate in `gas`.

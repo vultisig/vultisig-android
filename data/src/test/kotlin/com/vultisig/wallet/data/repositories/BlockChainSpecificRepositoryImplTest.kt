@@ -15,8 +15,13 @@ import com.vultisig.wallet.data.api.SolanaApi
 import com.vultisig.wallet.data.api.ThorChainApi
 import com.vultisig.wallet.data.api.TronApi
 import com.vultisig.wallet.data.api.ZcashApi
+import com.vultisig.wallet.data.api.chains.SuiAddressBalanceContext
 import com.vultisig.wallet.data.api.chains.SuiApi
+import com.vultisig.wallet.data.api.chains.SuiDryRunResponse
+import com.vultisig.wallet.data.api.chains.SuiEffectGasUsed
+import com.vultisig.wallet.data.api.chains.SuiEffectStatus
 import com.vultisig.wallet.data.api.chains.SuiRpcException
+import com.vultisig.wallet.data.api.chains.SuiTransactionEffects
 import com.vultisig.wallet.data.api.chains.ton.TonApi
 import com.vultisig.wallet.data.api.models.BlockChairAddress
 import com.vultisig.wallet.data.api.models.BlockChairInfo
@@ -37,6 +42,10 @@ import com.vultisig.wallet.data.blockchain.utxo.SpendableUtxos
 import com.vultisig.wallet.data.blockchain.utxo.UtxoInFlightTx
 import com.vultisig.wallet.data.chains.helpers.SOLANA_PRIORITY_FEE_LIMIT
 import com.vultisig.wallet.data.chains.helpers.SOLANA_PRIORITY_FEE_PRICE
+import com.vultisig.wallet.data.chains.helpers.SuiPtbInput
+import com.vultisig.wallet.data.chains.helpers.SuiPtbParser
+import com.vultisig.wallet.data.chains.helpers.SuiPureValue
+import com.vultisig.wallet.data.chains.helpers.SuiWithdrawSource
 import com.vultisig.wallet.data.crypto.SuiHelper
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
@@ -1211,10 +1220,107 @@ internal class BlockChainSpecificRepositoryImplTest {
         assertTrue(checkNotNull(error.message).contains("No USDC coin objects"), error.message)
     }
 
+    @Test
+    fun `SUI send that coin objects cover never reads address balance`() = runTest {
+        val api =
+            suiApi(
+                referenceGasPrice = BigInteger("100"),
+                coins = fragmentedNativeCoins(count = 1, balance = "2000000000"),
+            )
+        val result =
+            repository(suiApi = api, suiFeeService = suiFeeService(limit = BigInteger("3000000")))
+                .getSpecific(
+                    chain = Chain.Sui,
+                    address = SOURCE_ADDRESS,
+                    token = suiCoin(),
+                    gasFee = TokenValue(BigInteger.ONE, suiCoin()),
+                    isSwap = false,
+                    isMaxAmountEnabled = false,
+                    isDeposit = false,
+                    tokenAmountValue = BigInteger("1000000000"),
+                )
+
+        assertEquals(null, result.suiSignData)
+        assertTrue((result.blockChainSpecific as BlockChainSpecific.Sui).coins.isNotEmpty())
+        coVerify(exactly = 0) { api.getAddressBalanceContext(any(), any()) }
+    }
+
+    @Test
+    fun `SUI send held only in address balance carries a signed address-balance PTB`() = runTest {
+        val sender = suiCoin().copy(address = SUI_SENDER)
+        val result =
+            repository(
+                    suiApi =
+                        suiApi(
+                            referenceGasPrice = BigInteger("100"),
+                            suiAddressBalance = BigInteger("2000000000"),
+                        ),
+                    suiFeeService = suiFeeService(limit = BigInteger("3450000")),
+                )
+                .getSpecific(
+                    chain = Chain.Sui,
+                    address = SUI_SENDER,
+                    token = sender,
+                    gasFee = TokenValue(BigInteger.ONE, sender),
+                    isSwap = false,
+                    isMaxAmountEnabled = false,
+                    isDeposit = false,
+                    tokenAmountValue = BigInteger("1000000000"),
+                    dstAddress = SUI_RECIPIENT,
+                )
+
+        val ptb = SuiPtbParser.parse(checkNotNull(result.suiSignData))
+        val specific = result.blockChainSpecific as BlockChainSpecific.Sui
+        assertEquals(BigInteger("2300000"), ptb.gasBudget)
+        assertEquals(ptb.gasBudget, specific.gasBudget)
+        assertEquals(BigInteger("100"), specific.referenceGasPrice)
+        assertTrue(specific.coins.isEmpty())
+        assertEquals(
+            SuiPtbInput.FundsWithdrawal(
+                maxAmount = BigInteger("1000000000"),
+                coinType = "0x${"0".repeat(63)}2::sui::SUI",
+                source = SuiWithdrawSource.Sender,
+            ),
+            ptb.inputs[0],
+        )
+        assertEquals(SuiPtbInput.Pure(SuiPureValue("address", SUI_RECIPIENT)), ptb.inputs[1])
+    }
+
+    @Test
+    fun `SUI send short even with address balance keeps the coin-object error`() = runTest {
+        val error =
+            assertFailsWith<IllegalStateException> {
+                repository(
+                        suiApi =
+                            suiApi(
+                                referenceGasPrice = BigInteger("100"),
+                                coins = fragmentedNativeCoins(count = 1, balance = "600000000"),
+                                suiAddressBalance = BigInteger("400001999"),
+                            ),
+                        suiFeeService = suiFeeService(limit = BigInteger("3000000")),
+                    )
+                    .getSpecific(
+                        chain = Chain.Sui,
+                        address = SUI_SENDER,
+                        token = suiCoin().copy(address = SUI_SENDER),
+                        gasFee = TokenValue(BigInteger.ONE, suiCoin()),
+                        isSwap = false,
+                        isMaxAmountEnabled = false,
+                        isDeposit = false,
+                        tokenAmountValue = BigInteger("1000000000"),
+                        dstAddress = SUI_RECIPIENT,
+                    )
+            }
+
+        assertTrue(checkNotNull(error.message).contains("Insufficient SUI"), error.message)
+    }
+
     private fun suiApi(
         referenceGasPrice: BigInteger,
         coins: List<SuiCoin> = emptyList(),
         coinsError: Throwable? = null,
+        suiAddressBalance: BigInteger = BigInteger.ZERO,
+        tokenAddressBalance: BigInteger = suiAddressBalance,
     ): SuiApi =
         mockk {
             coEvery { getReferenceGasPrice() } returns referenceGasPrice
@@ -1223,6 +1329,22 @@ internal class BlockChainSpecificRepositoryImplTest {
             } else {
                 coEvery { getAllCoins(any()) } throws coinsError
             }
+            coEvery { getAddressBalanceContext(any(), any()) } returns
+                SuiAddressBalanceContext(
+                    suiAddressBalance = suiAddressBalance,
+                    tokenAddressBalance = tokenAddressBalance,
+                    epoch = 1332,
+                    referenceGasPrice = referenceGasPrice,
+                    chainIdentifier = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+                )
+            coEvery { dryRunTransaction(any()) } returns
+                SuiDryRunResponse(
+                    SuiTransactionEffects(
+                        status = SuiEffectStatus("success"),
+                        gasUsed =
+                            SuiEffectGasUsed(computationCost = "1000000", storageCost = "1000000"),
+                    )
+                )
         }
 
     /** Native SUI objects of [balance] MIST each, so a send has to accumulate several of them. */
@@ -1618,6 +1740,9 @@ internal class BlockChainSpecificRepositoryImplTest {
     private companion object {
         val NONCE: BigInteger = BigInteger("7")
         const val SOURCE_ADDRESS = "0xsource"
+        const val SUI_SENDER = "0x000000000000000000000000000000000000000000000000000000000000000a"
+        const val SUI_RECIPIENT =
+            "0x0000000000000000000000000000000000000000000000000000000000000001"
         // One STON.fi v2 router account in its three spellings: bounceable, non-bounceable,
         // and raw (which declares no bounceability at all).
         const val TON_EQ = "EQABT9GCyDI60CbC4c6uS33HFDwaqd6MddiwIIw7CXTgNR3A"
