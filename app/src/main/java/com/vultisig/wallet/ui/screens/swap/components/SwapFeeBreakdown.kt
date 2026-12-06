@@ -96,6 +96,13 @@ internal fun SwapFeeBreakdown(
                 )
             }
 
+            if (!isLoading) {
+                PriceImpactRow(
+                    priceImpactPercent = feeBreakdown.priceImpactPercent,
+                    priceImpactLevel = feeBreakdown.priceImpactLevel,
+                )
+            }
+
             FormDetails2(
                 modifier =
                     Modifier.clickable(onClick = { isFeeDetailsExpanded = !isFeeDetailsExpanded }),
@@ -220,11 +227,6 @@ internal fun SwapFeeBreakdown(
                         ReferralDiscountRow(
                             referralBpsDiscount = discountInfo.referralBpsDiscount,
                             fiatValue = discountInfo.referralBpsDiscountFiatValue,
-                        )
-
-                        PriceImpactRow(
-                            priceImpactPercent = feeBreakdown.priceImpactPercent,
-                            priceImpactLevel = feeBreakdown.priceImpactLevel,
                         )
                     }
                 }
