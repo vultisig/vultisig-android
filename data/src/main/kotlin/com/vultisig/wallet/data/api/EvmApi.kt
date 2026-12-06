@@ -727,7 +727,7 @@ class EvmApiImp(
                 method = "eth_feeHistory",
                 params =
                     buildJsonArray {
-                        add(10)
+                        add("0xa")
                         add("latest")
                         addJsonArray { add(5) }
                     },
