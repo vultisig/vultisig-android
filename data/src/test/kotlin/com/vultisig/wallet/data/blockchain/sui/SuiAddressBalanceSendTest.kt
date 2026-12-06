@@ -9,15 +9,12 @@ import com.vultisig.wallet.data.api.chains.SuiEffectStatus
 import com.vultisig.wallet.data.api.chains.SuiRpcException
 import com.vultisig.wallet.data.api.chains.SuiTransactionEffects
 import com.vultisig.wallet.data.api.models.SuiTransactionBlockResponse
-import com.vultisig.wallet.data.chains.helpers.SuiPtbInput
-import com.vultisig.wallet.data.chains.helpers.SuiPtbParser
 import com.vultisig.wallet.data.crypto.Base58Codec
 import com.vultisig.wallet.data.models.Coins
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeInstanceOf
 import java.io.IOException
 import java.math.BigInteger
 import kotlinx.coroutines.test.runTest
@@ -264,7 +261,6 @@ class SuiAddressBalanceSendTest {
             )
 
         plan.shouldNotBeNull()
-        plan.spendFromGasCoin shouldBe true
         plan.gasPayment?.objectId shouldBe objectId(9)
         plan.ownedCoins shouldBe emptyList()
         plan.withdrawal shouldBe BigInteger("1000000")

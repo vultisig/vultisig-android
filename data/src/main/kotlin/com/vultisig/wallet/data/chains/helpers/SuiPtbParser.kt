@@ -1,7 +1,6 @@
 package com.vultisig.wallet.data.chains.helpers
 
 import com.vultisig.wallet.data.common.toLittleEndianBigInteger
-import com.vultisig.wallet.data.api.chains.SuiApiImpl
 import com.vultisig.wallet.data.crypto.SuiHelper
 import com.vultisig.wallet.data.models.Coin
 import java.math.BigInteger
@@ -451,7 +450,7 @@ data class SuiSignedTransfer(
 fun ParsedSuiTransaction.singleTransferOf(coin: Coin): SuiSignedTransfer? {
     val transfer = singleTransferOrNull(coin) ?: return null
     val expectedType =
-        if (coin.isNativeToken) SuiApiImpl.NATIVE_SUI_COIN_TYPE else coin.contractAddress
+        if (coin.isNativeToken) SuiHelper.NATIVE_SUI_COIN_TYPE else coin.contractAddress
     val provenType = transfer.withdrawnCoinType ?: return null
     return transfer.takeIf { SuiHelper.isSameSuiCoinType(provenType, expectedType) }
 }
@@ -501,23 +500,42 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                     seenCoinInputs.add(arg.index)
 
             val prefix = commands.subList(0, splitIndex)
-            var redeemedMerged = false
             val expectedCoinType: String?
             if (withdrawalEntry != null) {
                 val (wIndex, withdrawal) = withdrawalEntry
-                if (prefix.size != 2) return null
-                if (!prefix[0].isMatchingRedeemFunds(wIndex, withdrawal.coinType)) return null
-                val merge = prefix[1] as? SuiCommand.MergeCoins ?: return null
+                // Accept both single-merge (`redeem_funds`, `MergeCoins(target, [Result(0), ...])`)
+                // and WalletCore 4.10's two-merge (`MergeCoins(target, [Input...])`, `redeem_funds`,
+                // `MergeCoins(target, [Result(1)])`).
+                val redeemIndex =
+                    when (prefix.size) {
+                        2 -> 0
+                        3 -> {
+                            val preMerge = prefix[0] as? SuiCommand.MergeCoins ?: return null
+                            if (
+                                preMerge.destination != targetCoin ||
+                                    preMerge.sources.isEmpty() ||
+                                    !preMerge.sources.all(::validMergeCoinInput)
+                            ) {
+                                return null
+                            }
+                            1
+                        }
+                        else -> return null
+                    }
+                if (!prefix[redeemIndex].isMatchingRedeemFunds(wIndex, withdrawal.coinType)) {
+                    return null
+                }
+                val redeemResult = SuiArgument.Result(redeemIndex)
+                val merge = prefix[redeemIndex + 1] as? SuiCommand.MergeCoins ?: return null
                 if (merge.destination != targetCoin) return null
-                if (merge.sources.count { it == SuiArgument.Result(0) } != 1) return null
+                if (merge.sources.count { it == redeemResult } != 1) return null
                 if (
                     !merge.sources.all {
-                        it == SuiArgument.Result(0) || validMergeCoinInput(it)
+                        it == redeemResult || validMergeCoinInput(it)
                     }
                 ) {
                     return null
                 }
-                redeemedMerged = true
                 expectedCoinType = withdrawal.coinType
             } else {
                 if (prefix.size > 1) return null
@@ -531,10 +549,9 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                 // Without FundsWithdrawal, only GasCoin is protocol-guaranteed to be native SUI.
                 expectedCoinType =
                     if (targetCoin == SuiArgument.GasCoin && coin.isNativeToken)
-                        SuiApiImpl.NATIVE_SUI_COIN_TYPE
+                        SuiHelper.NATIVE_SUI_COIN_TYPE
                     else null
             }
-            if (withdrawalEntry != null && !redeemedMerged) return null
             SuiSignedTransfer(recipient, amount, expectedCoinType)
         }
         else -> null

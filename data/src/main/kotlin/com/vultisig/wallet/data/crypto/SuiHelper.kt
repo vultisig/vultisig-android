@@ -21,7 +21,7 @@ import wallet.core.jni.proto.Sui
 object SuiHelper {
 
     private val coinType = CoinType.SUI
-    private val suiContractAddress = "0x2::sui::SUI"
+    internal const val NATIVE_SUI_COIN_TYPE = "0x2::sui::SUI"
 
     /**
      * Sui accepts a coin type's address part in short (`0x2`) or zero-padded long (`0x000…002`)
@@ -70,7 +70,7 @@ object SuiHelper {
     }
 
     fun isNativeSuiCoinType(coinType: String): Boolean =
-        isSameSuiCoinType(coinType, suiContractAddress)
+        isSameSuiCoinType(coinType, NATIVE_SUI_COIN_TYPE)
 
     private fun SuiCoin.isNativeSui(): Boolean = isNativeSuiCoinType(coinType)
 

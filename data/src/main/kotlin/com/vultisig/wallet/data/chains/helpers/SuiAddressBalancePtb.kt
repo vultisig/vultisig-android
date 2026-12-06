@@ -31,8 +31,6 @@ internal data class SuiAddressBalanceTransfer(
     val epoch: Long,
     val chainIdentifier: String,
     val nonce: Int,
-    /** True when native SUI splits the transfer out of `GasCoin`. */
-    val spendFromGasCoin: Boolean = false,
 ) {
     init {
         require(amount > BigInteger.ZERO) { "Sui address-balance send needs a positive amount" }
@@ -41,14 +39,15 @@ internal data class SuiAddressBalanceTransfer(
         require(ownedCoinTotal >= BigInteger.ZERO) { "Negative owned coin total" }
         require(withdrawal >= BigInteger.ZERO) { "Negative address-balance withdrawal" }
         require(epoch >= 0L) { "Negative Sui epoch" }
-        require(!spendFromGasCoin || gasPayment != null) {
-            "spendFromGasCoin requires a gasPayment object"
-        }
         require(withdrawal + ownedCoinTotal >= amount) { "Transfer inputs do not cover the amount" }
         require(withdrawal == BigInteger.ZERO || withdrawal + ownedCoinTotal == amount) {
             "An address-balance withdrawal must top owned coins up to exactly the amount"
         }
-        require(ownedCoins.isNotEmpty() || spendFromGasCoin || withdrawal == amount) {
+        require(
+            ownedCoins.isNotEmpty() ||
+                (gasPayment != null && SuiHelper.isNativeSuiCoinType(coinType)) ||
+                withdrawal == amount
+        ) {
             "Without owned coins the withdrawal must be the whole amount"
         }
     }

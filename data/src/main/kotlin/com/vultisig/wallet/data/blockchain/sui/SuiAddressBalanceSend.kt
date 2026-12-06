@@ -2,7 +2,6 @@ package com.vultisig.wallet.data.blockchain.sui
 
 import com.vultisig.wallet.data.api.chains.SuiAddressBalanceContext
 import com.vultisig.wallet.data.api.chains.SuiApi
-import com.vultisig.wallet.data.api.chains.SuiApiImpl.Companion.NATIVE_SUI_COIN_TYPE
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.MIN_NETWORK_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.SUI_DEFAULT_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.safeGasBudget
@@ -55,7 +54,8 @@ internal class SuiAddressBalanceSendPreparer(
         isMax: Boolean = false,
     ): SuiAddressBalanceSend? {
         if (amount <= BigInteger.ZERO) return null
-        val coinType = if (coin.isNativeToken) NATIVE_SUI_COIN_TYPE else coin.contractAddress
+        val coinType =
+            if (coin.isNativeToken) SuiHelper.NATIVE_SUI_COIN_TYPE else coin.contractAddress
         if (!coin.isNativeToken && coinType.isBlank()) return null
         val context = suiApi.getAddressBalanceContext(coin.address, coinType)
         val nonce = nextNonce()
@@ -128,8 +128,7 @@ internal class SuiAddressBalanceSendPreparer(
                 next.ownedCoins == current.ownedCoins &&
                     next.withdrawal == current.withdrawal &&
                     next.gasPayment == current.gasPayment &&
-                    next.amount == current.amount &&
-                    next.spendFromGasCoin == current.spendFromGasCoin
+                    next.amount == current.amount
             current = next
             if (sameShape) {
                 return SuiAddressBalanceSend(
@@ -205,31 +204,8 @@ internal object SuiAddressBalancePlanner {
             }
             val gasCoin = SuiHelper.selectSuiGasCoin(nativeObjects, gasBudget) ?: return null
             val remaining = nativeObjects.filter { it.coinObjectId != gasCoin.coinObjectId }
-            val spendSelected =
-                if (remaining.isEmpty()) emptyList()
-                else SuiHelper.selectInputCoins(remaining, amount)
-            val spendOwnedTotal = spendSelected.sumOf { it.amount() }
-            val spendWithdrawal = (amount - spendOwnedTotal).max(BigInteger.ZERO)
-            if (context.suiAddressBalance >= spendWithdrawal) {
-                return SuiAddressBalanceTransfer(
-                    sender = sender,
-                    recipient = recipient,
-                    coinType = coinType,
-                    amount = amount,
-                    withdrawal = spendWithdrawal,
-                    ownedCoins = spendSelected.map { it.toObjectRef() },
-                    ownedCoinTotal = spendOwnedTotal,
-                    gasPayment = gasCoin.toObjectRef(),
-                    gasPrice = context.referenceGasPrice,
-                    gasBudget = gasBudget,
-                    epoch = context.epoch,
-                    chainIdentifier = context.chainIdentifier,
-                    nonce = nonce,
-                )
-            }
-            // Also spend the excess balance left inside `gasCoin` after reserving `gasBudget`
-            // (merging any remaining owned objects + address-balance withdrawal into `GasCoin`
-            // before splitting `amount`).
+            // PaySui smashes `gasCoin`, `extraSelected`, and `gasCoinWithdrawal` into `GasCoin`,
+            // so excess balance in `gasCoin` above `gasBudget` reduces the address withdrawal.
             val gasCoinExcess = gasCoin.amount() - gasBudget
             val neededBeyondGasExcess = (amount - gasCoinExcess).max(BigInteger.ZERO)
             val extraSelected =
@@ -252,7 +228,6 @@ internal object SuiAddressBalancePlanner {
                 epoch = context.epoch,
                 chainIdentifier = context.chainIdentifier,
                 nonce = nonce,
-                spendFromGasCoin = true,
             )
         }
 
