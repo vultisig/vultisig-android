@@ -17,6 +17,7 @@ import com.vultisig.wallet.data.api.models.cosmos.THORChainAccountValue
 import com.vultisig.wallet.data.api.models.quotes.THORChainSwapQuoteDeserialized
 import com.vultisig.wallet.data.api.models.quotes.THORChainSwapQuoteError
 import com.vultisig.wallet.data.api.models.quotes.ThorChainSwapQuoteRequest
+import com.vultisig.wallet.data.api.models.thorchain.AffiliateHistoryJson
 import com.vultisig.wallet.data.api.models.thorchain.BlockNumber
 import com.vultisig.wallet.data.api.models.thorchain.BondedNodesResponse
 import com.vultisig.wallet.data.api.models.thorchain.ChurnEntry
@@ -150,6 +151,9 @@ interface ThorChainApi {
     suspend fun existsReferralCode(code: String): Boolean
 
     suspend fun getReferralCodeInfo(code: String): ThorOwnerData
+
+    /** Lifetime affiliate fees earned by [thorname], in RUNE base units (1e8). */
+    suspend fun getAffiliateEarnedRune(thorname: String): BigInteger
 
     suspend fun getReferralCodesByAddress(address: String): List<String>
 
@@ -660,6 +664,17 @@ constructor(
             }
         return response.bodyOrThrow<ThorOwnerData>()
     }
+
+    override suspend fun getAffiliateEarnedRune(thorname: String): BigInteger =
+        httpClient
+            .get("$MIDGARD_URL/history/affiliate") {
+                parameter("thorname", thorname)
+                header(X_CLIENT_ID_HEADER, X_CLIENT_ID_VALUE)
+            }
+            .bodyOrThrow<AffiliateHistoryJson>()
+            .meta
+            .volume
+            .toBigInteger()
 
     override suspend fun getReferralCodesByAddress(address: String): List<String> {
         val response =
