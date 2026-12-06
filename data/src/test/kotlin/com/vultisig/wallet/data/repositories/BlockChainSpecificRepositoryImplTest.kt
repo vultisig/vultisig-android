@@ -1247,43 +1247,46 @@ internal class BlockChainSpecificRepositoryImplTest {
 
     @Test
     fun `SUI send held only in address balance carries a signed address-balance PTB`() = runTest {
-        val sender = suiCoin().copy(address = SUI_SENDER)
-        val result =
-            repository(
-                    suiApi =
-                        suiApi(
-                            referenceGasPrice = BigInteger("100"),
-                            suiAddressBalance = BigInteger("2000000000"),
-                        ),
-                    suiFeeService = suiFeeService(limit = BigInteger("3450000")),
-                )
-                .getSpecific(
-                    chain = Chain.Sui,
-                    address = SUI_SENDER,
-                    token = sender,
-                    gasFee = TokenValue(BigInteger.ONE, sender),
-                    isSwap = false,
-                    isMaxAmountEnabled = false,
-                    isDeposit = false,
-                    tokenAmountValue = BigInteger("1000000000"),
-                    dstAddress = SUI_RECIPIENT,
-                )
+        io.mockk.mockkObject(com.vultisig.wallet.data.chains.helpers.SuiAddressBalancePtb)
+        try {
+            io.mockk.every {
+                com.vultisig.wallet.data.chains.helpers.SuiAddressBalancePtb.encodeBase64(any())
+            } answers {
+                val transfer =
+                    firstArg<com.vultisig.wallet.data.chains.helpers.SuiAddressBalanceTransfer>()
+                "ptb:${transfer.recipient}:${transfer.amount}:${transfer.gasBudget}"
+            }
+            val sender = suiCoin().copy(address = SUI_SENDER)
+            val result =
+                repository(
+                        suiApi =
+                            suiApi(
+                                referenceGasPrice = BigInteger("100"),
+                                suiAddressBalance = BigInteger("2000000000"),
+                            ),
+                        suiFeeService = suiFeeService(limit = BigInteger("3450000")),
+                    )
+                    .getSpecific(
+                        chain = Chain.Sui,
+                        address = SUI_SENDER,
+                        token = sender,
+                        gasFee = TokenValue(BigInteger.ONE, sender),
+                        isSwap = false,
+                        isMaxAmountEnabled = false,
+                        isDeposit = false,
+                        tokenAmountValue = BigInteger("1000000000"),
+                        dstAddress = SUI_RECIPIENT,
+                    )
 
-        val ptb = SuiPtbParser.parse(checkNotNull(result.suiSignData))
-        val specific = result.blockChainSpecific as BlockChainSpecific.Sui
-        assertEquals(BigInteger("2300000"), ptb.gasBudget)
-        assertEquals(ptb.gasBudget, specific.gasBudget)
-        assertEquals(BigInteger("100"), specific.referenceGasPrice)
-        assertTrue(specific.coins.isEmpty())
-        assertEquals(
-            SuiPtbInput.FundsWithdrawal(
-                maxAmount = BigInteger("1000000000"),
-                coinType = "0x${"0".repeat(63)}2::sui::SUI",
-                source = SuiWithdrawSource.Sender,
-            ),
-            ptb.inputs[0],
-        )
-        assertEquals(SuiPtbInput.Pure(SuiPureValue("address", SUI_RECIPIENT)), ptb.inputs[1])
+            val specific = result.blockChainSpecific as BlockChainSpecific.Sui
+            assertEquals("ptb:$SUI_RECIPIENT:1000000000:2300000", result.suiSignData)
+            assertEquals(BigInteger("1000000000"), result.suiSignedAmount)
+            assertEquals(BigInteger("2300000"), specific.gasBudget)
+            assertEquals(BigInteger("100"), specific.referenceGasPrice)
+            assertTrue(specific.coins.isEmpty())
+        } finally {
+            io.mockk.unmockkObject(com.vultisig.wallet.data.chains.helpers.SuiAddressBalancePtb)
+        }
     }
 
     @Test

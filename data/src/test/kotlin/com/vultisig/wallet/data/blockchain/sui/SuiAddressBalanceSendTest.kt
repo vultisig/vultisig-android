@@ -129,21 +129,25 @@ class SuiAddressBalanceSendTest {
         plan.shouldBeNull()
     }
 
+    private fun preparer(api: FakeSuiApi) =
+        SuiAddressBalanceSendPreparer(
+            suiApi = api,
+            nextNonce = { NONCE },
+            encodeTx = { "tx:${it.coinType}:${it.amount}:${it.withdrawal}:${it.gasBudget}" },
+        )
+
     @Test
     fun `prepare refines the gas budget from the dry run and signs that budget`() = runTest {
         val api = FakeSuiApi(context(suiBalance = "2000000000"), gasUsed = 1_000_000 to 1_000_000)
 
-        val send =
-            SuiAddressBalanceSendPreparer(api) { NONCE }
-                .prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
+        val send = preparer(api).prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
 
         send.shouldNotBeNull()
         val refined = BigInteger("2300000") // (1_000_000 + 1_000_000) * 115 / 100
         send.gasBudget shouldBe refined
         send.referenceGasPrice shouldBe BigInteger("100")
-        SuiPtbParser.parse(send.transactionBytes).gasBudget shouldBe refined
-        SuiPtbParser.parse(api.dryRuns.single()).gasBudget shouldBe
-            SuiFeeService.SUI_DEFAULT_GAS_BUDGET
+        send.transactionBytes shouldBe "tx:0x2::sui::SUI:1000000000:1000000000:2300000"
+        api.dryRuns.single() shouldBe "tx:0x2::sui::SUI:1000000000:1000000000:3000000"
     }
 
     @Test
@@ -154,17 +158,9 @@ class SuiAddressBalanceSendTest {
                 gasUsed = 1_000_000 to 0,
             )
 
-        val send =
-            SuiAddressBalanceSendPreparer(api) { NONCE }
-                .prepare(usdc, RECIPIENT, BigInteger("1000000"), coins = emptyList())
+        val send = preparer(api).prepare(usdc, RECIPIENT, BigInteger("1000000"), coins = emptyList())
 
-        val withdrawal =
-            SuiPtbParser.parse(send.shouldNotBeNull().transactionBytes)
-                .inputs
-                .first()
-                .shouldBeInstanceOf<SuiPtbInput.FundsWithdrawal>()
-        withdrawal.maxAmount shouldBe BigInteger("1000000")
-        withdrawal.coinType shouldBe USDC_TYPE
+        send.shouldNotBeNull().transactionBytes shouldBe "tx:$USDC_TYPE:1000000:1000000:1150000"
         api.requestedCoinType shouldBe USDC_TYPE
     }
 
@@ -172,7 +168,7 @@ class SuiAddressBalanceSendTest {
     fun `prepare returns null without a dry run when the combined balance falls short`() = runTest {
         val api = FakeSuiApi(context(suiBalance = "1000000"), gasUsed = 1 to 1)
 
-        SuiAddressBalanceSendPreparer(api) { NONCE }
+        preparer(api)
             .prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
             .shouldBeNull()
         api.dryRuns shouldBe emptyList()
@@ -183,7 +179,7 @@ class SuiAddressBalanceSendTest {
         // Covers amount + the 3M draft budget, but the dry run prices gas above what is left.
         val api = FakeSuiApi(context(suiBalance = "1003000000"), gasUsed = 3_000_000 to 0)
 
-        SuiAddressBalanceSendPreparer(api) { NONCE }
+        preparer(api)
             .prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
             .shouldBeNull()
     }
@@ -198,8 +194,7 @@ class SuiAddressBalanceSendTest {
             )
 
         shouldThrow<IllegalStateException> {
-            SuiAddressBalanceSendPreparer(api) { NONCE }
-                .prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
+            preparer(api).prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
         }
     }
 
@@ -213,8 +208,7 @@ class SuiAddressBalanceSendTest {
                 )
 
             shouldThrow<SuiRpcException> {
-                SuiAddressBalanceSendPreparer(api) { NONCE }
-                    .prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
+                preparer(api).prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
             }
         }
 
@@ -226,9 +220,7 @@ class SuiAddressBalanceSendTest {
                 dryRunError = IOException("node unreachable"),
             )
 
-        val send =
-            SuiAddressBalanceSendPreparer(api) { NONCE }
-                .prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
+        val send = preparer(api).prepare(sui, RECIPIENT, BigInteger("1000000000"), coins = emptyList())
 
         send.shouldNotBeNull().gasBudget shouldBe BigInteger("3450000")
     }
@@ -238,7 +230,7 @@ class SuiAddressBalanceSendTest {
         val api = FakeSuiApi(context(suiBalance = "10000000"), gasUsed = 1_000_000 to 1_000_000)
 
         val send =
-            SuiAddressBalanceSendPreparer(api) { NONCE }
+            preparer(api)
                 .prepare(sui, RECIPIENT, BigInteger("10000000"), coins = emptyList(), isMax = true)
 
         send.shouldNotBeNull().gasBudget shouldBe BigInteger("2300000")

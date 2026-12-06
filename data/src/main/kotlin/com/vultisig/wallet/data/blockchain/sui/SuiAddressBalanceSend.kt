@@ -37,6 +37,7 @@ internal data class SuiAddressBalanceSend(
 internal class SuiAddressBalanceSendPreparer(
     private val suiApi: SuiApi,
     private val nextNonce: () -> Int = { SecureRandom().nextInt() },
+    private val encodeTx: (SuiAddressBalanceTransfer) -> String = SuiAddressBalancePtb::encodeBase64,
 ) {
 
     /**
@@ -132,7 +133,7 @@ internal class SuiAddressBalanceSendPreparer(
             current = next
             if (sameShape) {
                 return SuiAddressBalanceSend(
-                    transactionBytes = SuiAddressBalancePtb.encodeBase64(current),
+                    transactionBytes = encodeTx(current),
                     amount = current.amount,
                     gasBudget = nextBudget,
                     referenceGasPrice = context.referenceGasPrice,
@@ -144,7 +145,7 @@ internal class SuiAddressBalanceSendPreparer(
 
     private suspend fun estimateGasBudget(draft: SuiAddressBalanceTransfer): BigInteger =
         try {
-            safeGasBudget(suiApi.dryRunTransaction(SuiAddressBalancePtb.encodeBase64(draft)))
+            safeGasBudget(suiApi.dryRunTransaction(encodeTx(draft)))
         } catch (e: IOException) {
             Timber.w(e, "Sui address-balance dry run failed; using padded default gas budget")
             SUI_DEFAULT_GAS_BUDGET.increaseByPercent(FALLBACK_BUDGET_MARGIN_PERCENT)
