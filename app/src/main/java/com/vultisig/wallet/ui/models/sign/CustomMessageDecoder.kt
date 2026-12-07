@@ -1,6 +1,7 @@
 package com.vultisig.wallet.ui.models.sign
 
 import com.vultisig.wallet.data.chains.helpers.BitcoinSignedMessage
+import com.vultisig.wallet.data.chains.helpers.CardanoSignTx
 import com.vultisig.wallet.data.common.normalizeMessageFormat
 import com.vultisig.wallet.data.common.remove0x
 import com.vultisig.wallet.data.models.Chain
@@ -8,6 +9,7 @@ import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.models.TokenStandard
 import com.vultisig.wallet.data.models.evmChainId
+import com.vultisig.wallet.data.models.getEddsaSigningKey
 import com.vultisig.wallet.data.models.getCoinLogo
 import com.vultisig.wallet.data.repositories.FourByteRepository
 import com.vultisig.wallet.data.repositories.KnownEvmContracts
@@ -33,6 +35,12 @@ internal sealed interface DecodedCustomMessage {
      * known permit, otherwise the domain, primary type and each field of the message.
      */
     data class TypedData(val rows: List<DecodedFunctionParam>) : DecodedCustomMessage
+
+    /**
+     * A dApp Cardano transaction (`cardano_signTx`) read into rows: its tx id, which is what gets
+     * signed, then its outputs, fee, validity interval and any other body field.
+     */
+    data class CardanoTransaction(val rows: List<DecodedFunctionParam>) : DecodedCustomMessage
 
     /**
      * A bare digest. Nothing was decoded and the bytes are all there is, which is worth saying
@@ -65,9 +73,19 @@ constructor(
 
     /**
      * Returns what [message] is, or null when it is already plain text and the screen's own
-     * rendering of it is the whole truth.
+     * rendering of it is the whole truth. [vaultId] names the signing vault, so a Cardano output
+     * paying back to it can be marked as its own.
      */
-    suspend fun decode(method: String, message: String, chain: String?): DecodedCustomMessage? {
+    suspend fun decode(
+        method: String,
+        message: String,
+        chain: String?,
+        vaultId: String? = null,
+    ): DecodedCustomMessage? {
+        if (CardanoSignTx.isSignTx(method)) {
+            return cardanoTransaction(message, chain, vaultId)
+        }
+
         if (chain.equals(Chain.Bitcoin.raw, ignoreCase = true)) {
             return BitcoinSignedMessage.displayText(message)?.let(DecodedCustomMessage::Text)
         }
@@ -158,6 +176,28 @@ constructor(
     /** Names a payload that is exactly one digest, so its opacity is stated rather than implied. */
     private fun digest(message: String): DecodedCustomMessage? =
         DecodedCustomMessage.Hash.takeIf { message.remove0x().length == DIGEST_BYTES * 2 }
+
+    /**
+     * The transaction as rows, or null when it isn't a Cardano transaction this device would sign.
+     * The tx id shown is the one [CardanoSignTx.digest] signs, taken from the same body bytes.
+     */
+    private suspend fun cardanoTransaction(
+        message: String,
+        chainRaw: String?,
+        vaultId: String?,
+    ): DecodedCustomMessage? {
+        if (chainRaw?.let(Chain::fromRawOrNull) != Chain.Cardano) return null
+        val body = runCatching { CardanoSignTx.body(message) }.getOrNull() ?: return null
+        val decoded = runCatching { CardanoSignTx.decode(body) }.getOrNull() ?: return null
+        val vaultKey = vaultId?.let { vaultRepository.get(it) }?.getEddsaSigningKey(Chain.Cardano)
+        return DecodedCustomMessage.CardanoTransaction(
+            cardanoTransactionRows(
+                body = decoded,
+                txHash = CardanoSignTx.digest(message),
+                vaultCardanoKey = vaultKey,
+            )
+        )
+    }
 
     /**
      * The typed data as rows, or null when [message] is not typed data at all. A permit's tokens

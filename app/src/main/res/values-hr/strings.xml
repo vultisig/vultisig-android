@@ -767,6 +767,7 @@
     <string name="sign_message_continue">Nastavi</string>
     <string name="sign_message_unsupported_evm_format">Nepodržani format poruke. Mogu se potpisati samo personal_sign s valjanim EIP-191 omotom i eth_signTypedData_v4.</string>
     <string name="sign_message_unsupported_bitcoin_format">Nepodržani format poruke. Može se potpisati samo valjana BIP-137 Bitcoin potpisana poruka.</string>
+    <string name="sign_message_unsupported_cardano_transaction">Nepodržana Cardano transakcija. Može se potpisati samo potpuna, čitljiva Cardano transakcija na Cardano lancu.</string>
     <string name="hint_signing_method">Metoda potpisivanja</string>
     <string name="verify_sign_message_signing_method" >Metoda potpisivanja</string>
     <string name="signing_error_transaction_timeout">Vrijeme transakcije je isteklo zbog sporog potpisivanja. Pokušajte ponovno.</string>
@@ -775,6 +776,18 @@
     <!-- Sign-message Verify: what the signed payload turned out to be -->
     <string name="verify_sign_message_decoded_message">Dekodirana poruka</string>
     <string name="verify_sign_message_message_hash">Hash poruke</string>
+    <string name="verify_cardano_tx_output">Izlaz %1$d</string>
+    <string name="verify_cardano_tx_output_own">Izlaz %1$d (vaš trezor)</string>
+    <string name="verify_cardano_tx_inputs">Ulazi</string>
+    <string name="verify_cardano_tx_valid_from">Valjano od slota</string>
+    <string name="verify_cardano_tx_valid_until">Valjano do slota</string>
+    <string name="verify_cardano_tx_mint">Kovati</string>
+    <string name="verify_cardano_tx_burn">Spaljivanje</string>
+    <string name="verify_cardano_tx_certificate">Certifikat</string>
+    <string name="verify_cardano_tx_withdrawal">Povlačenje</string>
+    <string name="verify_cardano_tx_datum">Datum</string>
+    <string name="verify_cardano_tx_script_ref">Referenca skripte</string>
+    <string name="verify_cardano_tx_field">Polje %1$d</string>
     <string name="address_book_empty_description">Držite sve važne adrese organizirane na jednom mjestu.</string>
     <string name="address_book_empty_title">Vaš adresar je prazan</string>
     <string name="check_updates_settings_title">Provjerite Ažuriranja</string>

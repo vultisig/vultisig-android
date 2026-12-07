@@ -17,6 +17,7 @@ import com.vultisig.wallet.data.api.utils.HttpException
 import com.vultisig.wallet.data.blockchain.solana.kamino.KaminoRelayedIntent
 import com.vultisig.wallet.data.blockchain.solana.kamino.ResolveKaminoRelayedIntentUseCase
 import com.vultisig.wallet.data.chains.helpers.BitcoinSignedMessage
+import com.vultisig.wallet.data.chains.helpers.CardanoSignTx
 import com.vultisig.wallet.data.chains.helpers.SigningHelper
 import com.vultisig.wallet.data.common.DeepLinkHelper
 import com.vultisig.wallet.data.common.Endpoints
@@ -150,6 +151,13 @@ sealed class JoinKeysignError(val message: UiText) {
     /** A Bitcoin custom message that isn't exactly one BIP-137 envelope; never signed. */
     data object UnsupportedBitcoinMessage :
         JoinKeysignError(R.string.sign_message_unsupported_bitcoin_format.asUiText())
+
+    /**
+     * A `cardano_signTx` message that isn't for Cardano, or whose transaction body can't be read
+     * in full; never signed, since the hash would come from a transaction the screen can't show.
+     */
+    data object UnsupportedCardanoTransaction :
+        JoinKeysignError(R.string.sign_message_unsupported_cardano_transaction.asUiText())
 
     /**
      * This vault is missing the Bitcoin or QBTC account the claim hash is derived from, so it
@@ -599,6 +607,14 @@ constructor(
             return false
         }
 
+        if (
+            CardanoSignTx.isSignTx(customMessage) && !CardanoSignTx.isWellFormed(customMessage)
+        ) {
+            currentState.value =
+                JoinKeysignState.Error(JoinKeysignError.UnsupportedCardanoTransaction)
+            return false
+        }
+
         if (!SigningHelper.isEvmSignable(customMessage)) {
             currentState.value = JoinKeysignState.Error(JoinKeysignError.UnsupportedCustomMessage)
             return false
@@ -645,6 +661,7 @@ constructor(
                         method = customMessage.method,
                         message = customMessage.message,
                         chain = customMessage.chain,
+                        vaultId = _currentVault.id,
                     ) ?: return@safeLaunch
 
                 verifyUiModel.update { current ->

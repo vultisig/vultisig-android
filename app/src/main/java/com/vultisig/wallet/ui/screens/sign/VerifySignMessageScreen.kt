@@ -214,6 +214,17 @@ private fun VerifySignMessageScreen(
                         )
                     }
 
+                is DecodedCustomMessage.CardanoTransaction ->
+                    SignMessageCard(
+                        title = stringResource(R.string.verify_sign_message_decoded_message),
+                        style = cardStyle,
+                    ) {
+                        DecodedFunctionParamRows(
+                            params = decoded.rows,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
                 // A digest is named by the card below rather than described by one of its own.
                 DecodedCustomMessage.Hash,
                 null -> Unit

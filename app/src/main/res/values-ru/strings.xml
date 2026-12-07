@@ -768,6 +768,7 @@
     <string name="sign_message_continue">Продолжить</string>
     <string name="sign_message_unsupported_evm_format">Неподдерживаемый формат сообщения. Можно подписывать только personal_sign с корректной оболочкой EIP-191 и eth_signTypedData_v4.</string>
     <string name="sign_message_unsupported_bitcoin_format">Неподдерживаемый формат сообщения. Можно подписывать только корректное подписанное сообщение Bitcoin BIP-137.</string>
+    <string name="sign_message_unsupported_cardano_transaction">Неподдерживаемая транзакция Cardano. Можно подписать только полную и читаемую транзакцию Cardano в сети Cardano.</string>
     <string name="hint_signing_method">Метод подписания</string>
     <string name="verify_sign_message_signing_method" >Метод подписания</string>
     <string name="signing_error_transaction_timeout">Время транзакции истекло из-за медленного подписания. Попробуйте ещё раз.</string>
@@ -776,6 +777,18 @@
     <!-- Sign-message Verify: what the signed payload turned out to be -->
     <string name="verify_sign_message_decoded_message">Расшифрованное сообщение</string>
     <string name="verify_sign_message_message_hash">Хеш сообщения</string>
+    <string name="verify_cardano_tx_output">Выход %1$d</string>
+    <string name="verify_cardano_tx_output_own">Выход %1$d (ваше хранилище)</string>
+    <string name="verify_cardano_tx_inputs">Входы</string>
+    <string name="verify_cardano_tx_valid_from">Действительна со слота</string>
+    <string name="verify_cardano_tx_valid_until">Действительна до слота</string>
+    <string name="verify_cardano_tx_mint">Чеканить</string>
+    <string name="verify_cardano_tx_burn">Сжигание</string>
+    <string name="verify_cardano_tx_certificate">Сертификат</string>
+    <string name="verify_cardano_tx_withdrawal">Вывод</string>
+    <string name="verify_cardano_tx_datum">Датум</string>
+    <string name="verify_cardano_tx_script_ref">Ссылка на скрипт</string>
+    <string name="verify_cardano_tx_field">Поле %1$d</string>
     <string name="address_book_empty_description">Храните все важные адреса в одном месте.</string>
     <string name="address_book_empty_title">Ваша адресная книга пуста.</string>
     <string name="check_updates_settings_title">Проверить обновления</string>

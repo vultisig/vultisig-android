@@ -766,6 +766,7 @@
     <string name="sign_message_continue">Continua</string>
     <string name="sign_message_unsupported_evm_format">Formato del messaggio non supportato. È possibile firmare solo personal_sign con un involucro EIP-191 valido e eth_signTypedData_v4.</string>
     <string name="sign_message_unsupported_bitcoin_format">Formato del messaggio non supportato. È possibile firmare solo un messaggio firmato Bitcoin BIP-137 valido.</string>
+    <string name="sign_message_unsupported_cardano_transaction">Transazione Cardano non supportata. È possibile firmare solo una transazione Cardano completa e leggibile sulla catena Cardano.</string>
     <string name="hint_signing_method">Metodo di firma</string>
     <string name="verify_sign_message_signing_method" >Metodo di firma</string>
     <string name="signing_error_transaction_timeout">Timeout della transazione dovuto alla firma lenta. Riprova.</string>
@@ -774,6 +775,18 @@
     <!-- Sign-message Verify: what the signed payload turned out to be -->
     <string name="verify_sign_message_decoded_message">Messaggio decodificato</string>
     <string name="verify_sign_message_message_hash">Hash del messaggio</string>
+    <string name="verify_cardano_tx_output">Output %1$d</string>
+    <string name="verify_cardano_tx_output_own">Output %1$d (il tuo Vault)</string>
+    <string name="verify_cardano_tx_inputs">Input</string>
+    <string name="verify_cardano_tx_valid_from">Valida dallo slot</string>
+    <string name="verify_cardano_tx_valid_until">Valida fino allo slot</string>
+    <string name="verify_cardano_tx_mint">Coniare</string>
+    <string name="verify_cardano_tx_burn">Burn</string>
+    <string name="verify_cardano_tx_certificate">Certificato</string>
+    <string name="verify_cardano_tx_withdrawal">Prelievo</string>
+    <string name="verify_cardano_tx_datum">Datum</string>
+    <string name="verify_cardano_tx_script_ref">Riferimento script</string>
+    <string name="verify_cardano_tx_field">Campo %1$d</string>
     <string name="address_book_empty_description">Tieni tutti i tuoi indirizzi importanti organizzati in un unico posto.</string>
     <string name="address_book_empty_title">La tua rubrica è vuota</string>
     <string name="check_updates_settings_title">Controlla gli Aggiornamenti</string>

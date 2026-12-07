@@ -102,6 +102,16 @@ object SigningHelper {
             return listOf(digest)
         }
 
+        // A dApp Cardano transaction signs its tx id, blake2b-256 of the body as sent, never the
+        // CBOR bytes themselves. A hash-only Cardano message keeps the EdDSA passthrough below.
+        if (CardanoSignTx.isSignTx(messagePayload)) {
+            val chain = messagePayload.chain?.let(Chain::fromRawOrNull)
+            require(chain == Chain.Cardano) {
+                "Refusing to sign ${CardanoSignTx.METHOD} for chain ${messagePayload.chain}"
+            }
+            return listOf(CardanoSignTx.digest(messagePayload.message))
+        }
+
         if (messagePayload.method.equals(ETH_SIGN_TYPED_DATA_V4, ignoreCase = true)) {
             return getKeysignMessagesForTypedData(messagePayload.message, typedDataHasher)
         }

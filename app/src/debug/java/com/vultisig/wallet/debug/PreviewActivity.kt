@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.vultisig.wallet.R
 import com.vultisig.wallet.data.api.errors.CosmosBroadcastException
+import com.vultisig.wallet.data.chains.helpers.CardanoSignTx
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBlockedReason
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimError
 import com.vultisig.wallet.data.blockchain.cosmos.staking.CosmosStakePositionRow
@@ -142,6 +143,7 @@ import com.vultisig.wallet.ui.models.send.SendSrc
 import com.vultisig.wallet.ui.models.send.TokenBalanceUiModel
 import com.vultisig.wallet.ui.models.sign.DecodedCustomMessage
 import com.vultisig.wallet.ui.models.sign.SignMessageTransactionUiModel
+import com.vultisig.wallet.ui.models.sign.cardanoTransactionRows
 import com.vultisig.wallet.ui.models.sign.VerifySignMessageUiModel
 import com.vultisig.wallet.ui.models.solanastaking.KaminoAmountUiState
 import com.vultisig.wallet.ui.models.solanastaking.SolanaStakePositionRow
@@ -584,6 +586,17 @@ class PreviewActivity : ComponentActivity() {
                             method = "eth_signTypedData_v4",
                             message = SIGN_MESSAGE_PERMIT_SINGLE,
                             decoded = DecodedCustomMessage.TypedData(permitSingleRows()),
+                        )
+                    "cardano_sign_tx_before" ->
+                        SignMessageDecodedPreview(
+                            message = "0x$CARDANO_SIGN_TX_ID",
+                            decoded = DecodedCustomMessage.Hash,
+                        )
+                    "cardano_sign_tx_after" ->
+                        SignMessageDecodedPreview(
+                            method = CardanoSignTx.METHOD,
+                            message = CARDANO_SIGN_TX,
+                            decoded = cardanoSignTxDecoded(),
                         )
                     "deposit_mint_done" -> DepositMintDonePreview()
                     "transaction_history_empty" -> TransactionHistoryEmptyState()
@@ -2306,6 +2319,43 @@ private fun permitSingleRows(): List<DecodedFunctionParam> =
 private const val SIGN_MESSAGE_CALLDATA =
     "0xa9059cbb0000000000000000000000009876543210fedcba9876543210fedcba98765432" +
         "0000000000000000000000000000000000000000000000000000000007735940"
+
+/** Mainnet Cardano transaction 4303cc80…: three outputs, two carrying FLOW, as a dApp sends it. */
+private const val CARDANO_SIGN_TX_ID =
+    "4303cc8055daffa4a5930603845e3790c459ce2a7590e8d97b54cbd6033d8b46"
+private const val CARDANO_SIGN_TX =
+    "0x" +
+        "84a400d90102868258202440bf7bf2498fd8958f137105e263b22eb36ca35ee3a1d5b9bd7193d1b6cb88028258" +
+        "2029f8fcb093b31fbc7a70eb595d5c65eb7b4d9b39ee6aa2b3eef83e360b558315038258203d6daf54eb89098f" +
+        "794295d5c628df9cc0c96f99149242e6942952f6b17ece450182582074245bcbb2afed788deb3729e2b28664f5" +
+        "d739c4735cb7c6576f9ba6dacf0f1f02825820ce432f342e354b96569bbdcfe66c024265738677bcf5e5922d61" +
+        "660609fcae0703825820f354731ef5518b1d084504564c8ecdd7b0fac81f8acb8e3a47e93bc56ac565cd010183" +
+        "a300581d71c3e28c36c3447315ba5a56f33da6a6ddc1770a876a8d9f0cb3a97c4c01821a003d0900a1581c2d9d" +
+        "b8a89f074aa045eab177f23a3395f62ced8b53499a9e4ad46c80a144464c4f571b000000011542d0ec028201d8" +
+        "18590134d8799fd8799f581c636d0d0118a8933ac167d4c448150bb325deaf7a4fdfb44adc7f2f5affd8799fd8" +
+        "799f581c636d0d0118a8933ac167d4c448150bb325deaf7a4fdfb44adc7f2f5affd8799fd8799fd8799f581ce3" +
+        "9b5f40aa85fbc121a625d777a776eca1cb4c923426949c997d8828ffffffffd87980d8799fd8799f581c636d0d" +
+        "0118a8933ac167d4c448150bb325deaf7a4fdfb44adc7f2f5affd8799fd8799fd8799f581ce39b5f40aa85fbc1" +
+        "21a625d777a776eca1cb4c923426949c997d8828ffffffffd87980d8799f581cf5808c2c990d86da54bfc97d89" +
+        "cee6efa20cd8461616359478d96b4c5820b623827076d8b01e7529a77d9f0a9c2fb863dc9aa36416a4ebb12f9d" +
+        "0a6e7f15ffd8799fd87980d8799f1b000000011542d0ecff1a6aebf2e6d87980ff1a001e8480d87a80ff825839" +
+        "01636d0d0118a8933ac167d4c448150bb325deaf7a4fdfb44adc7f2f5ae39b5f40aa85fbc121a625d777a776ec" +
+        "a1cb4c923426949c997d8828821a001e8480a1581c2d9db8a89f074aa045eab177f23a3395f62ced8b53499a9e" +
+        "4ad46c80a144464c4f571b000000020a24611982583901636d0d0118a8933ac167d4c448150bb325deaf7a4fdf" +
+        "b44adc7f2f5ae39b5f40aa85fbc121a625d777a776eca1cb4c923426949c997d88281b000000017d8bd64e021a" +
+        "0002ff51031a0c3923f2a100d901028182582062e8297eae4d6a606981e93afec220dda426b38d38c3f504efe7" +
+        "ea44288a619458407a3961665a6ff209c4521b93f026d205c7ed3b31e0474e02a32519e6e840945681c93cd128" +
+        "3825410e93e17bb631ec5959f113244a3a17cbe49494a45c6d3b0bf5f6"
+
+/** [CARDANO_SIGN_TX] read the way the co-signer reads it, through the production decoder. */
+private fun cardanoSignTxDecoded(): DecodedCustomMessage =
+    DecodedCustomMessage.CardanoTransaction(
+        cardanoTransactionRows(
+            body = CardanoSignTx.decode(CardanoSignTx.body(CARDANO_SIGN_TX)),
+            txHash = CardanoSignTx.digest(CARDANO_SIGN_TX),
+            vaultCardanoKey = null,
+        )
+    )
 
 /**
  * The sign_message Verify screen, which renders a reading of the payload above the payload itself.

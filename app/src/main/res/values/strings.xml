@@ -604,6 +604,19 @@
     <!-- Sign-message Verify: what the signed payload turned out to be -->
     <string name="verify_sign_message_decoded_message">Decoded message</string>
     <string name="verify_sign_message_message_hash">Message hash</string>
+    <!-- Sign-message Verify: a dApp Cardano transaction (cardano_signTx) -->
+    <string name="verify_cardano_tx_output">Output %1$d</string>
+    <string name="verify_cardano_tx_output_own">Output %1$d (your vault)</string>
+    <string name="verify_cardano_tx_inputs">Inputs</string>
+    <string name="verify_cardano_tx_valid_from">Valid from slot</string>
+    <string name="verify_cardano_tx_valid_until">Valid until slot</string>
+    <string name="verify_cardano_tx_mint">Mint</string>
+    <string name="verify_cardano_tx_burn">Burn</string>
+    <string name="verify_cardano_tx_certificate">Certificate</string>
+    <string name="verify_cardano_tx_withdrawal">Withdrawal</string>
+    <string name="verify_cardano_tx_datum">Datum</string>
+    <string name="verify_cardano_tx_script_ref">Script reference</string>
+    <string name="verify_cardano_tx_field">Field %1$d</string>
     <string name="sign_message_sign_screen_title">Sign Message</string>
     <string name="vault_settings_sign_message_description">Sign custom message</string>
     <string name="swap_screen_invalid_specific_and_utxo">Specific calculation failed</string>
@@ -1118,6 +1131,7 @@
     <string name="sign_message_continue">Continue</string>
     <string name="sign_message_unsupported_evm_format">Unsupported message format. Only personal_sign with a valid EIP-191 envelope and eth_signTypedData_v4 can be signed.</string>
     <string name="sign_message_unsupported_bitcoin_format">Unsupported message format. Only a valid BIP-137 Bitcoin signed message can be signed.</string>
+    <string name="sign_message_unsupported_cardano_transaction">Unsupported Cardano transaction. Only a complete, readable Cardano transaction on the Cardano chain can be signed.</string>
     <string name="address_book_empty_description">Keep all your important addresses organized in one place.</string>
     <string name="address_book_empty_title">Your Address Book is empty</string>
     <string name="check_updates_settings_title">Check for Updates</string>

@@ -89,6 +89,7 @@ constructor(
                     method = payload.method,
                     message = payload.message,
                     chain = payload.chain,
+                    vaultId = vaultId,
                 )
             state.update { it.copy(model = it.model.copy(decoded = decoded)) }
         }

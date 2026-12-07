@@ -764,6 +764,7 @@
     <string name="sign_message_continue">Continuar</string>
     <string name="sign_message_unsupported_evm_format">Formato de mensagem não suportado. Só é possível assinar personal_sign com um envelope EIP-191 válido e eth_signTypedData_v4.</string>
     <string name="sign_message_unsupported_bitcoin_format">Formato de mensagem não suportado. Só é possível assinar uma mensagem assinada de Bitcoin BIP-137 válida.</string>
+    <string name="sign_message_unsupported_cardano_transaction">Transação Cardano não suportada. Só é possível assinar uma transação Cardano completa e legível na cadeia Cardano.</string>
     <string name="hint_signing_method">Método de assinatura</string>
     <string name="verify_sign_message_signing_method">Método de assinatura</string>
     <string name="signing_error_transaction_timeout">Tempo limite da transação excedido devido à lentidão na assinatura. Por favor, tente novamente.</string>
@@ -772,6 +773,18 @@
     <!-- Sign-message Verify: what the signed payload turned out to be -->
     <string name="verify_sign_message_decoded_message">Mensagem decodificada</string>
     <string name="verify_sign_message_message_hash">Hash da mensagem</string>
+    <string name="verify_cardano_tx_output">Saída %1$d</string>
+    <string name="verify_cardano_tx_output_own">Saída %1$d (seu cofre)</string>
+    <string name="verify_cardano_tx_inputs">Entradas</string>
+    <string name="verify_cardano_tx_valid_from">Válida a partir do slot</string>
+    <string name="verify_cardano_tx_valid_until">Válida até o slot</string>
+    <string name="verify_cardano_tx_mint">Cunhar</string>
+    <string name="verify_cardano_tx_burn">Queima</string>
+    <string name="verify_cardano_tx_certificate">Certificado</string>
+    <string name="verify_cardano_tx_withdrawal">Retirada</string>
+    <string name="verify_cardano_tx_datum">Datum</string>
+    <string name="verify_cardano_tx_script_ref">Referência de script</string>
+    <string name="verify_cardano_tx_field">Campo %1$d</string>
     <string name="address_book_empty_description">Mantenha todos os seus endereços importantes organizados em um só lugar.</string>
     <string name="address_book_empty_title">Sua agenda de endereços está vazia</string>
     <string name="check_updates_settings_title">Verificar Atualizações</string>
