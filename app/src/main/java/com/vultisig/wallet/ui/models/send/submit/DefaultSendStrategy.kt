@@ -337,6 +337,16 @@ internal class DefaultSendStrategy(
                             changeMinAda = cardanoChangeMinAda,
                             isMaxAmount = isMaxAmount,
                         )
+                    // The re-fit can raise the fee it signs above the form's; Verify and the
+                    // stored transaction show the fee that is signed.
+                    val signedGasFee =
+                        if (specific !== specificWithTag) {
+                            (specific.blockChainSpecific as? BlockChainSpecific.Cardano)?.let {
+                                gasFee.copy(value = it.byteFee.toBigInteger())
+                            } ?: gasFee
+                        } else {
+                            gasFee
+                        }
 
                     // getSpecific() re-prices EVM gas against the live base fee, so the amount
                     // sized against the earlier estimate can no longer fit under the bond that is
@@ -571,7 +581,7 @@ internal class DefaultSendStrategy(
                                 gasFee =
                                     selectGasFeeForFeeEstimation(
                                         chain = chain,
-                                        gasFee = gasFee,
+                                        gasFee = signedGasFee,
                                         planFee = btcPlan?.fee ?: planFee.value,
                                         evmGasSettings = evmGasSettings,
                                     ),
@@ -599,7 +609,7 @@ internal class DefaultSendStrategy(
                                     value = fiatAmount ?: BigDecimal.ZERO,
                                     currency = appCurrency.value.ticker,
                                 ),
-                            gasFee = gasFee,
+                            gasFee = signedGasFee,
                             blockChainSpecific = specific.blockChainSpecific,
                             utxos = specific.utxos,
                             memo = memo,
