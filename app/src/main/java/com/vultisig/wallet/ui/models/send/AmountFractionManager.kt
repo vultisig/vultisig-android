@@ -420,31 +420,37 @@ internal class AmountFractionManager(
 
                 // Before an address is entered, or while it's still invalid, price the output at
                 // the vault's own address. Continue re-fits the amount to the fee it signs.
-                fun feeAt(amount: BigInteger): BigInteger {
-                    val estimate = { dst: String ->
-                        CardanoHelper.estimateFee(
-                            coin = token,
-                            toAmount = amount,
-                            toAddress = dst,
-                            sendMaxAmount = false,
-                            ttl = cardano.ttl.toLong(),
-                            utxos = utxos,
-                            memo = memo,
-                        )
-                    }
-                    val fee =
-                        enteredDst?.let { runCatching { estimate(it) }.getOrNull() }
-                            ?: estimate(token.address)
-                    return BigInteger.valueOf(fee)
-                }
+                fun estimate(dst: String, amount: BigInteger) =
+                    CardanoHelper.estimateFee(
+                        coin = token,
+                        toAmount = amount,
+                        toAddress = dst,
+                        sendMaxAmount = false,
+                        ttl = cardano.ttl.toLong(),
+                        utxos = utxos,
+                        memo = memo,
+                    )
+                val probe = inputTotal - floor
+                val (dst, probeFee) =
+                    enteredDst?.let { entered ->
+                        runCatching { entered to estimate(entered, probe) }.getOrNull()
+                    } ?: (token.address to estimate(token.address, probe))
 
-                val probeFee = feeAt(inputTotal - floor)
-                val probeMax = inputTotal - probeFee - floor
-                if (probeMax.signum() <= 0) return@withContext BigDecimal.ZERO
-                // The amount's own encoding can change the body size, so price it once more at
-                // the amount that will be sent and keep the larger fee.
-                val fee = probeFee.max(feeAt(probeMax))
-                val max = (inputTotal - fee - floor).max(BigInteger.ZERO)
+                val start = inputTotal - probeFee.toBigInteger() - floor
+                if (start.signum() <= 0) return@withContext BigDecimal.ZERO
+                // The exact plan may spend only some inputs, so its change can need more than the
+                // floor; fit the amount to that plan.
+                val (fitted, _) =
+                    CardanoHelper.fitAdaAmountToChange(
+                        coin = token,
+                        amount = start,
+                        toAddress = dst,
+                        ttl = cardano.ttl.toLong(),
+                        utxos = utxos,
+                        memo = memo,
+                        minFee = probeFee,
+                    )
+                val max = fitted.max(BigInteger.ZERO)
                 TokenValue.createDecimal(max, token.decimal).stripTrailingZeros()
             }
         } catch (e: CancellationException) {

@@ -44,6 +44,9 @@ object CardanoHelper {
     /** Mainnet `coinsPerUTxOByte` protocol parameter, in lovelace. */
     private const val COINS_PER_UTXO_BYTE = 4_310L
 
+    /** Refit rounds in [fitAdaAmountToChange]; each one can only shrink the input selection. */
+    private const val MAX_CHANGE_FIT_ROUNDS = 4
+
     /**
      * Assembles a [Cardano.SigningInput.Builder] from raw transaction parameters.
      *
@@ -200,13 +203,92 @@ object CardanoHelper {
                 }
         if (assets.isEmpty()) return null
 
-        val bundle =
-            Cardano.TokenBundle.newBuilder()
-                .addAllToken(assets.map { it.toTokenAmount() })
-                .build()
+        return outputMinAda(changeAddress, assets.map { it.toTokenAmount() })
+    }
+
+    /**
+     * How many lovelace the change output of an ADA send from [coin]'s address falls short of the
+     * min-ADA its native assets need, or zero when it holds enough (or carries no assets).
+     *
+     * Plans the send exactly as the signer will, with [byteFee] forced. On an explicit amount
+     * WalletCore spends only the largest inputs that cover about 4/3 of it, so the change, and the
+     * assets it has to carry, come from those inputs alone, not from every UTXO. A plan that puts
+     * assets on the recipient output (an amount that reaches the selected inputs' sum) counts as
+     * no change at all; the signer refuses it.
+     *
+     * Initiator-only, like [changeMinAda].
+     */
+    fun adaSendChangeShortfall(
+        coin: Coin,
+        toAmount: BigInteger,
+        toAddress: String,
+        byteFee: Long,
+        ttl: Long,
+        utxos: List<UtxoInfo>,
+        memo: String?,
+    ): BigInteger {
+        require(coin.isNativeToken) { "Not an ADA send" }
+        val plan =
+            plan(
+                buildSigningInput(
+                        toAmount = toAmount,
+                        toAddress = toAddress,
+                        changeAddress = coin.address,
+                        sendMaxAmount = false,
+                        ttl = ttl,
+                        utxos = utxos,
+                        forceFee = byteFee,
+                        memo = memo,
+                        tokenBundle = null,
+                    )
+                    .build()
+            )
+        if (plan.availableTokensCount == 0) return BigInteger.ZERO
+
+        val minAda = outputMinAda(coin.address, plan.availableTokensList)
+        val change = if (plan.outputTokensCount == 0) plan.change else 0L
+        return (minAda - change.toBigInteger()).max(BigInteger.ZERO)
+    }
+
+    /**
+     * Largest ADA amount up to [amount] whose plan leaves a change output holding its min-ADA (see
+     * [adaSendChangeShortfall]), together with the fee to force for it. The fee is planned at the
+     * amount and never drops below [minFee], so a fee already planned for a larger amount still
+     * covers this one.
+     *
+     * A smaller amount can make WalletCore select fewer inputs, which moves the change again, so it
+     * refits a few rounds. The caller's validation remains the final check.
+     */
+    fun fitAdaAmountToChange(
+        coin: Coin,
+        amount: BigInteger,
+        toAddress: String,
+        ttl: Long,
+        utxos: List<UtxoInfo>,
+        memo: String?,
+        minFee: Long,
+    ): Pair<BigInteger, Long> {
+        fun feeAt(value: BigInteger) =
+            maxOf(minFee, estimateFee(coin, value, toAddress, false, ttl, utxos, memo))
+
+        var fitted = amount
+        var fee = feeAt(fitted)
+        repeat(MAX_CHANGE_FIT_ROUNDS) {
+            val shortfall =
+                adaSendChangeShortfall(coin, fitted, toAddress, fee, ttl, utxos, memo)
+            if (shortfall.signum() == 0) return fitted to fee
+            fitted -= shortfall
+            if (fitted.signum() <= 0) return fitted to fee
+            fee = feeAt(fitted)
+        }
+        return fitted to fee
+    }
+
+    private fun outputMinAda(address: String, tokens: List<Cardano.TokenAmount>): BigInteger {
+        val bundle = Cardano.TokenBundle.newBuilder().addAllToken(tokens).build()
         val minAda =
             CardanoJni.outputMinAdaAmount(
-                changeAddress,
+                address,
                 bundle.toByteArray(),
                 COINS_PER_UTXO_BYTE.toString(),
             )

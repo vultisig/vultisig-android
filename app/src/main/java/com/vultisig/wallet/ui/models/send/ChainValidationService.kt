@@ -90,17 +90,17 @@ constructor(
      * Throws [InvalidTransactionDataException] if the amount, balance, or change output would
      * violate the minimum UTXO value requirement.
      *
-     * [changeMinAda] is the min-ADA of a change output holding every native asset the inputs carry,
-     * or null when no input carries any. When it is set, the change `sum(utxos) - sendAmount -
-     * signedFee` must reach it, a change of 0 included: that output is what keeps the assets at the
-     * vault, so an ADA send can never leave it out.
+     * [tokenChangeShortfall] is set when an input carries native assets: how many lovelace the
+     * planned change output, the one that keeps those assets at the vault, falls short of its
+     * min-ADA (`CardanoHelper.adaSendChangeShortfall`). Any shortfall rejects the send, a missing
+     * change output included. Such a send is also checked against [signedFee], the fee it will
+     * carry, rather than the form's estimate.
      */
     fun validateCardanoUTXORequirements(
         sendAmount: BigInteger,
         totalBalance: BigInteger,
         estimatedFee: BigInteger,
-        changeMinAda: BigInteger? = null,
-        utxos: List<UtxoInfo> = emptyList(),
+        tokenChangeShortfall: BigInteger? = null,
         signedFee: BigInteger = estimatedFee,
     ) {
         val minUTXOValue: BigInteger = Chain.Cardano.getDustThreshold
@@ -130,19 +130,16 @@ constructor(
         }
 
         // 3. Check remaining balance (change) meets minimum UTXO requirement
-        val remainingBalance = totalBalance - sendAmount - estimatedFee
+        // A token-holding Max is fitted to the signed fee, which can sit below the form's estimate.
+        val changeFee = if (tokenChangeShortfall != null) signedFee else estimatedFee
+        val remainingBalance = totalBalance - sendAmount - changeFee
         if (remainingBalance > BigInteger.ZERO && remainingBalance < minUTXOValue) {
             throw tooLittleCardanoChange(totalBalance)
         }
 
         // 4. With native assets on the inputs, the change output has to carry them and its min-ADA
-        if (changeMinAda != null) {
-            val inputTotal =
-                utxos.fold(BigInteger.ZERO) { sum, utxo -> sum + utxo.amount.toBigInteger() }
-            val change = inputTotal - sendAmount - signedFee
-            if (change < changeMinAda) {
-                throw tooLittleCardanoChange(totalBalance)
-            }
+        if (tokenChangeShortfall != null && tokenChangeShortfall.signum() > 0) {
+            throw tooLittleCardanoChange(totalBalance)
         }
     }
 

@@ -14,8 +14,6 @@ import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.TokenValue
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
-import com.vultisig.wallet.data.models.payload.CardanoTokenAsset
-import com.vultisig.wallet.data.models.payload.UtxoInfo
 import com.vultisig.wallet.data.repositories.BlockChainSpecificAndUtxo
 import com.vultisig.wallet.ui.utils.UiText
 import io.mockk.mockk
@@ -294,38 +292,16 @@ internal class ChainValidationServiceTest {
         )
     }
 
-    // 10 ADA over two inputs, one of them carrying a native token
-    private val tokenBearingUtxos =
-        listOf(
-            UtxoInfo(hash = "aa", amount = 8_000_000, index = 0u),
-            UtxoInfo(
-                hash = "bb",
-                amount = 2_000_000,
-                index = 1u,
-                cardanoTokens =
-                    listOf(
-                        CardanoTokenAsset(
-                            policyId = "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f",
-                            assetNameHex = "534e454b",
-                            amount = BigInteger.valueOf(100),
-                        )
-                    ),
-            ),
-        )
-
-    private val changeMinAda = BigInteger.valueOf(1_500_000)
-
     @Test
-    fun `validateCardanoUTXORequirements - token inputs with zero change throws`() {
-        // 10 ADA - 9.75 ADA - 0.25 ADA fee → no change output, so the token would go along
+    fun `validateCardanoUTXORequirements - token change short of its min-ADA throws`() {
+        // The planned change output that keeps the tokens lacks 0.1 ADA of its min-ADA
         val exception =
             assertThrows(InvalidTransactionDataException::class.java) {
                 service.validateCardanoUTXORequirements(
-                    sendAmount = BigInteger.valueOf(9_750_000),
+                    sendAmount = BigInteger.valueOf(5_000_000),
                     totalBalance = BigInteger.valueOf(10_000_000),
                     estimatedFee = BigInteger.valueOf(250_000),
-                    changeMinAda = changeMinAda,
-                    utxos = tokenBearingUtxos,
+                    tokenChangeShortfall = BigInteger.valueOf(100_000),
                     signedFee = BigInteger.valueOf(250_000),
                 )
             }
@@ -336,50 +312,37 @@ internal class ChainValidationServiceTest {
     }
 
     @Test
-    fun `validateCardanoUTXORequirements - token inputs with change below min-ADA throws`() {
-        // 10 ADA - 8.3 ADA - 0.25 ADA fee → 1.45 ADA change: above the 1.4 ADA dust floor, but
-        // below the 1.5 ADA the token's change output needs
-        val exception =
-            assertThrows(InvalidTransactionDataException::class.java) {
-                service.validateCardanoUTXORequirements(
-                    sendAmount = BigInteger.valueOf(8_300_000),
-                    totalBalance = BigInteger.valueOf(10_000_000),
-                    estimatedFee = BigInteger.valueOf(250_000),
-                    changeMinAda = changeMinAda,
-                    utxos = tokenBearingUtxos,
-                    signedFee = BigInteger.valueOf(250_000),
-                )
-            }
-        assertEquals(
-            R.string.this_amount_would_leave_too_little_change,
-            (exception.text as UiText.FormattedText).resId,
-        )
-    }
-
-    @Test
-    fun `validateCardanoUTXORequirements - token inputs with change equal to min-ADA passes`() {
-        // 10 ADA - 8.25 ADA - 0.25 ADA fee → exactly 1.5 ADA change
+    fun `validateCardanoUTXORequirements - token change at its min-ADA passes`() {
         service.validateCardanoUTXORequirements(
             sendAmount = BigInteger.valueOf(8_250_000),
             totalBalance = BigInteger.valueOf(10_000_000),
             estimatedFee = BigInteger.valueOf(250_000),
-            changeMinAda = changeMinAda,
-            utxos = tokenBearingUtxos,
+            tokenChangeShortfall = BigInteger.ZERO,
             signedFee = BigInteger.valueOf(250_000),
         )
     }
 
     @Test
-    fun `validateCardanoUTXORequirements - change uses the signed fee, not the estimate`() {
-        // With the flat 0.18 ADA estimate the change would be 1.52 ADA; the signed 0.25 ADA fee
-        // leaves 1.45 ADA, below the token's change min-ADA
+    fun `validateCardanoUTXORequirements - token send checks dust change at the signed fee`() {
+        // A Max fitted to a 0.25 ADA signed fee leaves exactly 1.4 ADA of change. At the form's
+        // 0.30 ADA estimate it would look like 1.35 ADA and be refused.
+        service.validateCardanoUTXORequirements(
+            sendAmount = BigInteger.valueOf(8_350_000),
+            totalBalance = BigInteger.valueOf(10_000_000),
+            estimatedFee = BigInteger.valueOf(300_000),
+            tokenChangeShortfall = BigInteger.ZERO,
+            signedFee = BigInteger.valueOf(250_000),
+        )
+    }
+
+    @Test
+    fun `validateCardanoUTXORequirements - token-free send checks dust change at the estimate`() {
+        // Same numbers without native assets: the estimate still drives the dust check
         assertThrows(InvalidTransactionDataException::class.java) {
             service.validateCardanoUTXORequirements(
-                sendAmount = BigInteger.valueOf(8_300_000),
+                sendAmount = BigInteger.valueOf(8_350_000),
                 totalBalance = BigInteger.valueOf(10_000_000),
-                estimatedFee = BigInteger.valueOf(180_000),
-                changeMinAda = changeMinAda,
-                utxos = tokenBearingUtxos,
+                estimatedFee = BigInteger.valueOf(300_000),
                 signedFee = BigInteger.valueOf(250_000),
             )
         }

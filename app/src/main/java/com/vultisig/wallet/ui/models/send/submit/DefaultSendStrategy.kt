@@ -419,8 +419,15 @@ internal class DefaultSendStrategy(
                                 sendAmount = refittedAmountInt,
                                 totalBalance = selectedTokenValue.value,
                                 estimatedFee = gasFee.value,
-                                changeMinAda = cardanoChangeMinAda,
-                                utxos = specific.utxos,
+                                tokenChangeShortfall =
+                                    cardanoTokenChangeShortfall(
+                                        amount = refittedAmountInt,
+                                        token = selectedToken,
+                                        dstAddress = dstAddress,
+                                        memo = memo,
+                                        specific = specific,
+                                        changeMinAda = cardanoChangeMinAda,
+                                    ),
                                 signedFee =
                                     (specific.blockChainSpecific as? BlockChainSpecific.Cardano)
                                         ?.byteFee
@@ -713,13 +720,13 @@ internal class DefaultSendStrategy(
     /**
      * Re-fits an ADA Max from a vault whose inputs carry native assets to the fee about to be
      * signed, so the change output keeps its floor: the larger of [changeMinAda] and the 1.4 ADA
-     * change minimum.
+     * change minimum, then whatever the exact plan's change needs on top
+     * (`CardanoHelper.fitAdaAmountToChange`).
      *
      * The form sizes that Max before Continue, possibly before the address was entered or with the
-     * flat fee estimate, so the fee `getSpecific()` just planned can be higher. When the amount has
-     * to come down, the fee is planned again at the new amount, since the one on [specific] was
-     * planned at the larger amount. Reduces only. A send with no room left keeps its amount for the
-     * validation in `submit` to reject.
+     * flat fee estimate, so the fee `getSpecific()` just planned can be higher. Reduces only, and
+     * the fee it returns never drops below the one on [specific]. A send with no room left keeps
+     * its amount for the validation in `submit` to reject.
      */
     private suspend fun fitCardanoMaxToChangeFloor(
         amount: BigInteger,
@@ -738,24 +745,52 @@ internal class DefaultSendStrategy(
         val inputTotal =
             specific.utxos.fold(BigInteger.ZERO) { sum, utxo -> sum + utxo.amount.toBigInteger() }
         val floor = changeMinAda.max(Chain.Cardano.getDustThreshold)
-        val fitted = inputTotal - cardano.byteFee.toBigInteger() - floor
-        if (fitted.signum() <= 0 || amount <= fitted) return amount to specific
+        val start = amount.min(inputTotal - cardano.byteFee.toBigInteger() - floor)
+        if (start.signum() <= 0) return amount to specific
 
-        val fee =
+        val (fitted, fee) =
             withContext(Dispatchers.IO) {
-                    CardanoHelper.estimateFee(
-                        coin = token,
-                        toAmount = fitted,
-                        toAddress = dstAddress,
-                        sendMaxAmount = false,
-                        ttl = cardano.ttl.toLong(),
-                        utxos = specific.utxos,
-                        memo = memo,
-                    )
-                }
-                .coerceAtLeast(cardano.byteFee)
-        val refitted = inputTotal - fee.toBigInteger() - floor
-        return refitted to specific.copy(blockChainSpecific = cardano.copy(byteFee = fee))
+                CardanoHelper.fitAdaAmountToChange(
+                    coin = token,
+                    amount = start,
+                    toAddress = dstAddress,
+                    ttl = cardano.ttl.toLong(),
+                    utxos = specific.utxos,
+                    memo = memo,
+                    minFee = cardano.byteFee,
+                )
+            }
+        if (fitted.signum() <= 0) return amount to specific
+        if (fitted == amount && fee == cardano.byteFee) return amount to specific
+        return fitted to specific.copy(blockChainSpecific = cardano.copy(byteFee = fee))
+    }
+
+    /**
+     * How far the planned change output of an ADA send over token-bearing inputs falls short of
+     * its min-ADA, planned with the fee about to be signed. Null when no input carries native
+     * assets, which leaves the regular change checks in charge.
+     */
+    private suspend fun cardanoTokenChangeShortfall(
+        amount: BigInteger,
+        token: Coin,
+        dstAddress: String,
+        memo: String?,
+        specific: BlockChainSpecificAndUtxo,
+        changeMinAda: BigInteger?,
+    ): BigInteger? {
+        if (changeMinAda == null) return null
+        val cardano = specific.blockChainSpecific as? BlockChainSpecific.Cardano ?: return null
+        return withContext(Dispatchers.IO) {
+            CardanoHelper.adaSendChangeShortfall(
+                coin = token,
+                toAmount = amount,
+                toAddress = dstAddress,
+                byteFee = cardano.byteFee,
+                ttl = cardano.ttl.toLong(),
+                utxos = specific.utxos,
+                memo = memo,
+            )
+        }
     }
 
     /**

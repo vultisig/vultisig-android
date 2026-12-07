@@ -34,6 +34,7 @@ import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.SwapKitSwapPayloadJson
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.coinType
+import com.vultisig.wallet.data.models.getDustThreshold
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
 import com.vultisig.wallet.data.models.payload.CardanoTokenAsset
 import com.vultisig.wallet.data.models.payload.SwapPayload
@@ -1060,6 +1061,84 @@ class ChainHelpersTest {
                 payload.copy(toAmount = BigInteger.valueOf(utxo.amount))
             )
         }
+    }
+
+    /**
+     * On an explicit amount WalletCore spends only the largest inputs that cover about 4/3 of it,
+     * so the change, and the assets it carries, come from those inputs alone. Here a vault holds 30
+     * assets on a 9-ADA input plus a 1-ADA input: a Max sized on every input's total leaves the
+     * 1-ADA input unspent and its change short of the assets' min-ADA. The fit has to follow the
+     * plan's own selection.
+     */
+    @Test
+    fun cardanoAdaChangeFitFollowsTheSelectedInputs() {
+        val base =
+            loadTransactionData(CARDANO_JSON_FILE)
+                .map { it.keysignPayload.toInternalKeySignPayload() }
+                .first {
+                    it.coin.isNativeToken &&
+                        (it.blockChainSpecific as BlockChainSpecific.Cardano).sendMaxAmount
+                }
+        val cardano = base.blockChainSpecific as BlockChainSpecific.Cardano
+        val coin = base.coin
+        val ttl = cardano.ttl.toLong()
+        val assets =
+            (0 until 30).map { i ->
+                CardanoTokenAsset(
+                    policyId = "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f",
+                    assetNameHex = "%064x".format(i),
+                    amount = BigInteger.ONE,
+                )
+            }
+        val tokenUtxo = base.utxos.single().copy(amount = 9_000_000, cardanoTokens = assets)
+        val adaUtxo = base.utxos.single().copy(index = 1u, amount = 1_000_000)
+        val utxos = listOf(tokenUtxo, adaUtxo)
+        val fee = 220_000L
+
+        val floor =
+            checkNotNull(CardanoHelper.changeMinAda(coin.address, utxos))
+                .max(Chain.Cardano.getDustThreshold)
+        val naiveMax = BigInteger.valueOf(10_000_000 - fee) - floor
+        fun shortfall(amount: BigInteger, byteFee: Long) =
+            CardanoHelper.adaSendChangeShortfall(
+                coin = coin,
+                toAmount = amount,
+                toAddress = base.toAddress,
+                byteFee = byteFee,
+                ttl = ttl,
+                utxos = utxos,
+                memo = null,
+            )
+        assertTrue(
+            "A Max sized on every input should leave the 1-ADA input unspent and fall short",
+            shortfall(naiveMax, fee).signum() > 0,
+        )
+
+        val (fitted, fittedFee) =
+            CardanoHelper.fitAdaAmountToChange(
+                coin = coin,
+                amount = naiveMax,
+                toAddress = base.toAddress,
+                ttl = ttl,
+                utxos = utxos,
+                memo = null,
+                minFee = fee,
+            )
+        assertTrue("Fitted $fitted should be below $naiveMax", fitted in BigInteger.ONE..<naiveMax)
+        assertTrue(fittedFee >= fee)
+        assertEquals(BigInteger.ZERO, shortfall(fitted, fittedFee))
+
+        // The signer plans the same transaction: every asset stays in change.
+        val payload =
+            base.copy(
+                toAmount = fitted,
+                utxos = utxos,
+                blockChainSpecific = cardano.copy(byteFee = fittedFee, sendMaxAmount = false),
+            )
+        val plan =
+            Cardano.SigningInput.parseFrom(CardanoHelper.getPreSignedInputData(payload)).plan
+        assertEquals(0, plan.outputTokensCount)
+        assertEquals(assets.size, plan.changeTokensCount)
     }
 
     @Test
