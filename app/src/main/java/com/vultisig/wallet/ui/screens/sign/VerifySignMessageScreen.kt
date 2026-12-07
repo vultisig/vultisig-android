@@ -25,6 +25,7 @@ import com.vultisig.wallet.ui.components.SignMessageCardStyle
 import com.vultisig.wallet.ui.components.UiAlertDialog
 import com.vultisig.wallet.ui.components.buttons.FastSignPairedButtons
 import com.vultisig.wallet.ui.components.buttons.VsButton
+import com.vultisig.wallet.ui.components.buttons.VsButtonState
 import com.vultisig.wallet.ui.components.dapp.DappRequestBanner
 import com.vultisig.wallet.ui.components.launchBiometricPrompt
 import com.vultisig.wallet.ui.components.topbar.VsTopAppBar
@@ -92,6 +93,7 @@ internal fun VerifySignMessageScreen(
         method = transactionUiModel.method,
         message = transactionUiModel.displayMessage,
         decoded = transactionUiModel.decoded,
+        canSign = transactionUiModel.canSign,
         dappMetadata = dappMetadata,
         confirmTitle = confirmTitle,
         hasFastSign = state.hasFastSign,
@@ -110,6 +112,7 @@ private fun VerifySignMessageScreen(
     decoded: DecodedCustomMessage?,
     dappMetadata: DAppMetadata?,
     hasFastSign: Boolean,
+    canSign: Boolean = true,
     hasToolbar: Boolean,
     confirmTitle: String,
     onFastSignClick: () -> Unit,
@@ -139,15 +142,18 @@ private fun VerifySignMessageScreen(
                                 if (cardStyle == SignMessageCardStyle.Settings) 22.dp else 16.dp,
                         )
             ) {
+                val buttonState = if (canSign) VsButtonState.Enabled else VsButtonState.Disabled
                 if (hasFastSign) {
                     FastSignPairedButtons(
                         onFastSignClick = onFastSignClick,
                         onPairedSignClick = onConfirm,
+                        state = buttonState,
                     )
                 } else {
                     VsButton(
                         label = confirmTitle,
                         onClick = onConfirm,
+                        state = buttonState,
                         modifier = Modifier.fillMaxWidth(),
                         labelStyle =
                             if (cardStyle == SignMessageCardStyle.Settings)

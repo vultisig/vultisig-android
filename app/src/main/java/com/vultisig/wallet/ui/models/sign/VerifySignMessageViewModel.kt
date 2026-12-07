@@ -3,6 +3,8 @@ package com.vultisig.wallet.ui.models.sign
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vultisig.wallet.R
+import com.vultisig.wallet.data.chains.helpers.CardanoSignTx
 import com.vultisig.wallet.data.repositories.CustomMessagePayloadRepo
 import com.vultisig.wallet.data.repositories.VaultPasswordRepository
 import com.vultisig.wallet.data.usecases.IsVaultHasFastSignByIdUseCase
@@ -15,6 +17,7 @@ import com.vultisig.wallet.ui.navigation.SendDst
 import com.vultisig.wallet.ui.navigation.back
 import com.vultisig.wallet.ui.navigation.util.LaunchKeysignUseCase
 import com.vultisig.wallet.ui.utils.UiText
+import com.vultisig.wallet.ui.utils.asUiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +37,14 @@ internal data class SignMessageTransactionUiModel(
 ) {
     /** [message] as the cards show it: typed data pretty-printed, anything else as signed. */
     val displayMessage: String = typedDataForDisplay(method, message)
+
+    /**
+     * False for a dApp Cardano transaction until its outputs and fee have been read into rows: its
+     * tx id says nothing on its own, so it is never signed unseen. Any other message, a hash-only
+     * Cardano one included, signs as shown.
+     */
+    val canSign: Boolean =
+        !CardanoSignTx.isSignTx(method) || decoded is DecodedCustomMessage.CardanoTransaction
 }
 
 internal data class VerifySignMessageUiModel(
@@ -91,7 +102,18 @@ constructor(
                     chain = payload.chain,
                     vaultId = vaultId,
                 )
-            state.update { it.copy(model = it.model.copy(decoded = decoded)) }
+            state.update {
+                it.copy(
+                    model = it.model.copy(decoded = decoded),
+                    // A Cardano transaction that can't be read is refused rather than signed blind.
+                    errorText =
+                        if (CardanoSignTx.isSignTx(payload.method) && decoded == null) {
+                            R.string.sign_message_unsupported_cardano_transaction.asUiText()
+                        } else {
+                            it.errorText
+                        },
+                )
+            }
         }
 
         loadFastSign()
@@ -120,6 +142,7 @@ constructor(
     }
 
     private fun keysign(keysignInitType: KeysignInitType) {
+        if (!state.value.model.canSign) return
         viewModelScope.launch {
             launchKeysignUseCase(
                 keysignInitType,

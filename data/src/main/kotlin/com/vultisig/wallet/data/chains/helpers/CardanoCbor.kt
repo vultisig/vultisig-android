@@ -59,9 +59,10 @@ internal object CardanoCbor {
                 repeat(itemsPerEntry) {
                     // A chunk of an indefinite byte or text string must itself be definite and of
                     // the same type.
+                    val chunkHead = data[cursor].toInt() and 0xFF
                     if (
                         majorType <= MAJOR_TEXT &&
-                            (data[cursor].toInt() and 0xFF) shr 5 != majorType
+                            (chunkHead shr 5 != majorType || chunkHead and 0x1F == INDEFINITE)
                     ) {
                         throw CardanoCborException("malformed indefinite-length string")
                     }
@@ -132,6 +133,8 @@ internal object CardanoCbor {
 
     fun blake2b224(data: ByteArray): ByteArray = blake2b(data, 224)
 
+    fun blake2b160(data: ByteArray): ByteArray = blake2b(data, 160)
+
     private fun blake2b(data: ByteArray, bits: Int): ByteArray {
         val blake = Blake2bDigest(bits)
         blake.update(data, 0, data.size)
@@ -140,9 +143,10 @@ internal object CardanoCbor {
 }
 
 /**
- * Sequential reader over one CBOR item. Tag 258 (a Conway set) is stepped over wherever an item is
- * expected, since it only wraps an array. With [allowIndefinite], [forEachArrayItem],
- * [forEachMapEntry] and [skip] also accept indefinite-length arrays and maps.
+ * Sequential reader over one CBOR item. Tag 258 (a Conway set) is consumed only where a caller
+ * reads a field that may be a set, through [skipSetTag]; anywhere else a tag is the wrong type.
+ * With [allowIndefinite], [forEachArrayItem], [forEachMapEntry] and [skip] also accept
+ * indefinite-length arrays and maps.
  */
 internal class CardanoCborReader(
     private val data: ByteArray,
@@ -155,7 +159,6 @@ internal class CardanoCborReader(
         get() = offset == data.size
 
     fun peekMajorType(): Int {
-        skipSetTag()
         if (offset >= data.size) throw CardanoCborException("CBOR truncated")
         return (data[offset].toInt() and 0xFF) shr 5
     }
@@ -226,7 +229,11 @@ internal class CardanoCborReader(
         return count.toInt()
     }
 
-    private fun skipSetTag() {
+    /**
+     * Steps over a tag 258 (a Conway set) wrapping the next item, if there is one. Call it only at
+     * a field that may be a set; the caller then reads the array the tag must wrap.
+     */
+    fun skipSetTag() {
         if (
             offset + 2 < data.size &&
                 data[offset] == SET_TAG_HEAD &&

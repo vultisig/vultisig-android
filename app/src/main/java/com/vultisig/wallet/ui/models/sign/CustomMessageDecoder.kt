@@ -19,7 +19,9 @@ import com.vultisig.wallet.ui.models.keysign.DecodedFunctionParam
 import java.math.BigInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import timber.log.Timber
 
 /** What a custom sign-message payload turned out to be, once read. */
 internal sealed interface DecodedCustomMessage {
@@ -189,7 +191,19 @@ constructor(
         if (chainRaw?.let(Chain::fromRawOrNull) != Chain.Cardano) return null
         val body = runCatching { CardanoSignTx.body(message) }.getOrNull() ?: return null
         val decoded = runCatching { CardanoSignTx.decode(body) }.getOrNull() ?: return null
-        val vaultKey = vaultId?.let { vaultRepository.get(it) }?.getEddsaSigningKey(Chain.Cardano)
+        // Only the "your vault" markers depend on the vault; a failed lookup drops those, never
+        // the transaction's rows.
+        val vaultKey =
+            vaultId?.let { id ->
+                try {
+                    vaultRepository.get(id)?.getEddsaSigningKey(Chain.Cardano)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Failed to read the vault for Cardano output ownership")
+                    null
+                }
+            }
         return DecodedCustomMessage.CardanoTransaction(
             cardanoTransactionRows(
                 body = decoded,

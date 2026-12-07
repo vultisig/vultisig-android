@@ -34,7 +34,7 @@ internal fun cardanoTransactionRows(
         )
     )
 
-    body.outputs.forEachIndexed { index, output ->
+    body.outputs.orEmpty().forEachIndexed { index, output ->
         val isOwn =
             vaultCardanoKey != null && CardanoSignTx.isPaidToKey(output.addressHex, vaultCardanoKey)
         add(
@@ -123,14 +123,19 @@ internal fun cardanoTransactionRows(
     body.otherFields.forEach { add(rawRow(R.string.verify_cardano_tx_field.asUiText(it.key), it)) }
 }
 
-/** `<quantity> <name>`, with the policy id underneath; names come from the dApp, so sanitized. */
+/**
+ * `<quantity> <name>`, with the asset's CIP-14 fingerprint underneath and as the copied value. The
+ * name is only a label (dApp-supplied, so sanitized): two assets of one policy can share it, as
+ * `h'FF'` and the text `"ff"` do, while the fingerprint covers the name's raw bytes.
+ */
 private fun assetRow(label: UiText, asset: CardanoAsset): DecodedFunctionParam {
     val name = sanitizedValue(asset.name).ifEmpty { asset.policyId.take(POLICY_PREVIEW_LENGTH) }
+    val fingerprint = asset.fingerprint
     return DecodedFunctionParam(
         label = label,
         value = "${asset.quantity} $name".asUiText(),
-        copyableValue = asset.policyId,
-        secondary = asset.policyId,
+        copyableValue = fingerprint,
+        secondary = fingerprint,
     )
 }
 

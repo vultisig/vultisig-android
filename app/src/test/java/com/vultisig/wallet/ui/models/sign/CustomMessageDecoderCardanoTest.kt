@@ -1,6 +1,7 @@
 package com.vultisig.wallet.ui.models.sign
 
 import com.vultisig.wallet.R
+import com.vultisig.wallet.data.chains.helpers.CardanoSignTx
 import com.vultisig.wallet.data.repositories.VaultRepository
 import com.vultisig.wallet.ui.utils.UiText
 import com.vultisig.wallet.ui.utils.asUiText
@@ -61,7 +62,45 @@ class CustomMessageDecoderCardanoTest {
                 R.string.verify_cardano_tx_valid_until.asUiText() to "205071346".asUiText(),
             )
         rows[12].label shouldBe R.string.verify_cardano_tx_inputs.asUiText()
-        rows[3].secondary shouldBe FLOW_POLICY
+        // The asset is identified by its policy and raw name, not by the readable label.
+        val flowFingerprint = CardanoSignTx.assetFingerprint(FLOW_POLICY, FLOW_NAME_HEX)
+        flowFingerprint shouldStartWith "asset1"
+        rows[3].secondary shouldBe flowFingerprint
+        rows[3].copyableValue shouldBe flowFingerprint
+    }
+
+    @Test
+    fun `keeps the rows when the vault lookup fails`() = runTest {
+        val failingRepository =
+            mockk<VaultRepository>().also { repo ->
+                coEvery { repo.get(any()) } throws IllegalStateException("database closed")
+            }
+        val decoder =
+            CustomMessageDecoder(
+                fourByteRepository = mockk(),
+                vaultRepository = failingRepository,
+                tokenMetadataResolver = mockk(),
+                json = Json,
+            )
+
+        val decoded =
+            decoder.decode(method = "cardano_signTx", message = TX, chain = "Cardano", vaultId = "v")
+
+        decoded.shouldBeInstanceOf<DecodedCustomMessage.CardanoTransaction>().rows shouldHaveSize 13
+    }
+
+    @Test
+    fun `a Cardano transaction is signable only once its rows are read`() = runTest {
+        val pending = SignMessageTransactionUiModel(method = "cardano_signTx", message = TX)
+        pending.canSign shouldBe false
+        pending.copy(decoded = DecodedCustomMessage.Hash).canSign shouldBe false
+        pending.copy(decoded = decode()).canSign shouldBe true
+
+        // A hash-only Cardano message and any other method sign as shown.
+        SignMessageTransactionUiModel(method = "sign_message", message = "0x" + "ab".repeat(32))
+            .canSign shouldBe true
+        SignMessageTransactionUiModel(method = "personal_sign", message = "hello").canSign shouldBe
+            true
     }
 
     @Test
@@ -78,6 +117,7 @@ class CustomMessageDecoderCardanoTest {
         const val SENDER =
             "addr1q93k6rgprz5fxwkpvl2vgjq4pwejth400f8aldz2m3lj7khrnd05p259l0qjrf396am6wahv5895ey35y62fexta3q5q3cc3k8"
         const val FLOW_POLICY = "2d9db8a89f074aa045eab177f23a3395f62ced8b53499a9e4ad46c80"
+        const val FLOW_NAME_HEX = "464c4f57"
 
         /** Mainnet transaction 4303cc80…: three outputs, two carrying FLOW. */
         const val TX =

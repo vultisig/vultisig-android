@@ -518,7 +518,11 @@ constructor(
                         }
                     } else if (payloadCustomPayloadId.isNotEmpty()) {
                         if (!fetchAndHandleCustomMessagePayload(_serverAddress)) {
-                            currentState.value = JoinKeysignState.Error(JoinKeysignError.InvalidQr)
+                            // Keep a refusal handleCustomMessage already published.
+                            if (currentState.value !is JoinKeysignState.Error) {
+                                currentState.value =
+                                    JoinKeysignState.Error(JoinKeysignError.InvalidQr)
+                            }
                             return@launch
                         }
                     }
@@ -662,7 +666,16 @@ constructor(
                         message = customMessage.message,
                         chain = customMessage.chain,
                         vaultId = _currentVault.id,
-                    ) ?: return@safeLaunch
+                    )
+                if (decoded == null) {
+                    // A Cardano transaction is only signed once its rows are on screen; one that
+                    // can't be read is refused instead of left signable as raw bytes.
+                    if (CardanoSignTx.isSignTx(customMessage)) {
+                        currentState.value =
+                            JoinKeysignState.Error(JoinKeysignError.UnsupportedCardanoTransaction)
+                    }
+                    return@safeLaunch
+                }
 
                 verifyUiModel.update { current ->
                     if (current !is VerifyUiModel.SignMessage) current
@@ -1281,7 +1294,9 @@ constructor(
             ) {
                 if (fetchAndHandleCustomMessagePayload(_serverAddress)) {
                     currentState.value = JoinKeysignState.JoinKeysign
-                } else {
+                } else if (currentState.value !is JoinKeysignState.Error) {
+                    // handleCustomMessage publishes its own refusal; only a payload it never
+                    // reached is an invalid QR.
                     currentState.value = JoinKeysignState.Error(JoinKeysignError.InvalidQr)
                 }
             }
@@ -1356,6 +1371,10 @@ constructor(
     }
 
     fun joinKeysign() {
+        // A dApp Cardano transaction can't be joined before its outputs and fee are on screen.
+        if ((verifyUiModel.value as? VerifyUiModel.SignMessage)?.model?.model?.canSign == false) {
+            return
+        }
         // A QBTC claim has no relay keysign session to join — confirming the approval gate kicks
         // off the local co-sign instead. startQbtcClaimCosign() owns its own join guard.
         if (_keysignPayload?.isQbtcClaim == true) {

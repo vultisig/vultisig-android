@@ -104,10 +104,12 @@ object SigningHelper {
 
         // A dApp Cardano transaction signs its tx id, blake2b-256 of the body as sent, never the
         // CBOR bytes themselves. A hash-only Cardano message keeps the EdDSA passthrough below.
+        // The same gate a co-signer applies before joining: only a Cardano transaction the Verify
+        // screen can read in full gets a digest, so no device signs one its peers refuse.
         if (CardanoSignTx.isSignTx(messagePayload)) {
-            val chain = messagePayload.chain?.let(Chain::fromRawOrNull)
-            require(chain == Chain.Cardano) {
-                "Refusing to sign ${CardanoSignTx.METHOD} for chain ${messagePayload.chain}"
+            require(CardanoSignTx.isWellFormed(messagePayload)) {
+                "Refusing to sign ${CardanoSignTx.METHOD}: not a readable Cardano transaction " +
+                    "for chain ${messagePayload.chain}"
             }
             return listOf(CardanoSignTx.digest(messagePayload.message))
         }

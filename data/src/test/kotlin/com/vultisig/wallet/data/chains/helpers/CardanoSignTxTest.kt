@@ -84,9 +84,126 @@ class CardanoSignTxTest {
 
     @Test
     fun `refuses a body that repeats a field`() {
-        // [{2: 1, 2: 2}, {}, true, null]
-        val tx = "0x84a202010202a0f5f6"
-        CardanoSignTx.isWellFormed(payload(tx)) shouldBe false
+        CardanoSignTx.isWellFormed(payload(tx(body()))) shouldBe true
+        // The same body with a second fee entry.
+        val repeated = "a4" + body().removePrefix("a3") + "02" + "01"
+        CardanoSignTx.isWellFormed(payload(tx(repeated))) shouldBe false
+    }
+
+    @Test
+    fun `refuses a transaction whose envelope ends after the body`() {
+        val bodyHex = CardanoSignTx.body(nativeAssetsTx).toHexString()
+        CardanoSignTx.isWellFormed(payload(nativeAssetsTx)) shouldBe true
+
+        // The native-assets fixture without its witness set, is_valid and auxiliary data.
+        CardanoSignTx.isWellFormed(payload("0x84$bodyHex")) shouldBe false
+        // Each later item missing, a non-boolean is_valid, an extra byte.
+        CardanoSignTx.isWellFormed(payload(tx(body()).removeSuffix("f6"))) shouldBe false
+        CardanoSignTx.isWellFormed(payload("0x84" + body() + "a0" + "01" + "f6")) shouldBe false
+        CardanoSignTx.isWellFormed(payload(tx(body()) + "00")) shouldBe false
+        // The pre-Alonzo array(3) and an indefinite array, with or without is_valid.
+        CardanoSignTx.isWellFormed(payload("0x83" + body() + "a0" + "f6")) shouldBe true
+        CardanoSignTx.isWellFormed(payload("0x9f" + body() + "a0" + "f5" + "f6" + "ff")) shouldBe
+            true
+        CardanoSignTx.isWellFormed(payload("0x9f" + body() + "a0" + "f6" + "ff")) shouldBe true
+        CardanoSignTx.isWellFormed(payload("0x9f" + body() + "a0" + "f6" + "f6" + "ff")) shouldBe
+            false
+    }
+
+    @Test
+    fun `an explicit empty outputs array is a transaction, a missing one is not`() {
+        val noOutputs = "a3" + "00" + "81" + INPUT + "01" + "80" + "02" + "1a00029810"
+        CardanoSignTx.isWellFormed(payload(tx(noOutputs))) shouldBe true
+        CardanoSignTx.decode(noOutputs.hexToByteArray()).outputs shouldBe emptyList()
+
+        val missingOutputs = "a2" + "00" + "81" + INPUT + "02" + "1a00029810"
+        CardanoSignTx.isWellFormed(payload(tx(missingOutputs))) shouldBe false
+    }
+
+    @Test
+    fun `each input has to be a 32-byte transaction id and an index`() {
+        CardanoSignTx.isWellFormed(payload(tx(body(inputs = "81f6")))) shouldBe false
+        CardanoSignTx.isWellFormed(payload(tx(body(inputs = "8182" + "4111" + "00")))) shouldBe
+            false
+        CardanoSignTx.isWellFormed(payload(tx(body(inputs = "818158" + "20" + "11".repeat(32))))) shouldBe
+            false
+        // Tagged (Conway set) and bare input arrays both read.
+        CardanoSignTx.isWellFormed(payload(tx(body(inputs = "d90102" + "81" + INPUT)))) shouldBe true
+        CardanoSignTx.decode(body(inputs = "d90102" + "82" + INPUT + INPUT).hexToByteArray())
+            .inputCount shouldBe 2
+    }
+
+    @Test
+    fun `a set tag is only accepted where the field is a set`() {
+        // fee: 258(170_000)
+        val taggedFee = "a3" + "00" + "81" + INPUT + "01" + "81" + OUTPUT + "02" + "d90102" + "1a00029810"
+        CardanoSignTx.isWellFormed(payload(tx(taggedFee))) shouldBe false
+    }
+
+    @Test
+    fun `refuses outputs without a payment address`() {
+        // Empty, a reward account, and a base address one byte short.
+        listOf("40", "581d" + "e1" + "22".repeat(28), "5838" + "01" + "33".repeat(55)).forEach {
+            address ->
+            val output = "82" + address + "1a000f4240"
+            CardanoSignTx.isWellFormed(payload(tx(body(output = output)))) shouldBe false
+        }
+        // A base address and a Byron one read.
+        val base = "5839" + "01" + "33".repeat(56)
+        CardanoSignTx.isWellFormed(payload(tx(body(output = "82" + base + "1a000f4240")))) shouldBe
+            true
+        val byron = "5821" + "82" + "d818" + "5819" + "44".repeat(25) + "00".repeat(3)
+        CardanoSignTx.isWellFormed(payload(tx(body(output = "82" + byron + "1a000f4240")))) shouldBe
+            true
+    }
+
+    @Test
+    fun `refuses negative or zero asset quantities in an output`() {
+        val policy = "581c" + "11".repeat(28)
+        fun output(quantity: String) =
+            "82" + "581d" + ADDRESS + "82" + "1a000f4240" + "a1" + policy + "a1" + "4141" + quantity
+        CardanoSignTx.isWellFormed(payload(tx(body(output = output("01"))))) shouldBe true
+        CardanoSignTx.isWellFormed(payload(tx(body(output = output("20"))))) shouldBe false
+        CardanoSignTx.isWellFormed(payload(tx(body(output = output("00"))))) shouldBe false
+    }
+
+    @Test
+    fun `asset fingerprints tell raw names apart and match CIP-14`() {
+        CardanoSignTx.assetFingerprint(
+            "7eae28af2208be856f7a119668ae52a49b73725e326dc16579dcc373",
+            "",
+        ) shouldBe "asset1rjklcrnsdzqp65wjgrg55sy9723kw09mlgvlc3"
+        CardanoSignTx.assetFingerprint(
+            "7eae28af2208be856f7a119668ae52a49b73725e326dc16579dcc373",
+            "504154415445",
+        ) shouldBe "asset13n25uv0yaf5kus35fm2k86cqy60z58d9xmde92"
+
+        // h'FF' and the text "ff" share a readable name but not a fingerprint.
+        val policy = "11".repeat(28)
+        val binary = CardanoAsset(policy, nameHex = "ff", name = "ff", quantity = BigInteger.ONE)
+        val text = CardanoAsset(policy, nameHex = "6666", name = "ff", quantity = BigInteger.ONE)
+        (binary.fingerprint == text.fingerprint) shouldBe false
+    }
+
+    @Test
+    fun `the keysign flow refuses a body co-signers would refuse`() {
+        shouldThrow<IllegalArgumentException> {
+            SigningHelper.getKeysignMessages(payload("0x84a0a0f5f6"))
+        }
+        shouldThrow<IllegalArgumentException> {
+            SigningHelper.getKeysignMessages(payload(tx(body(inputs = "81f6"))))
+        }
+    }
+
+    @Test
+    fun `an indefinite string chunk has to be definite`() {
+        // (_ h'00', h'01')
+        CardanoCbor.itemLength("5f41004101ff".hexToByteArray(), 0, allowIndefinite = true) shouldBe
+            6
+        // (_ (_ h'00'))
+        shouldThrow<CardanoCborException> {
+            CardanoCbor.itemLength("5f5f4100ffff".hexToByteArray(), 0, allowIndefinite = true)
+        }
     }
 
     @Test
@@ -102,18 +219,19 @@ class CardanoSignTxTest {
         val body = CardanoSignTx.decode(CardanoSignTx.body(nativeAssetsTx))
         val flow = "2d9db8a89f074aa045eab177f23a3395f62ced8b53499a9e4ad46c80"
 
-        body.outputs.map { it.address } shouldBe
+        val outputs = checkNotNull(body.outputs)
+        outputs.map { it.address } shouldBe
             listOf(
                 "addr1w8p79rpkcdz8x9d6tft0x0dx5mwuzac2sa4gm8cvkw5hcnqst2ctf",
                 SENDER,
                 SENDER,
             )
-        body.outputs.map { it.lovelace } shouldBe
+        outputs.map { it.lovelace } shouldBe
             listOf(4_000_000L, 2_000_000L, 6_401_283_662L).map(BigInteger::valueOf)
-        body.outputs.map { it.assets } shouldBe
+        outputs.map { it.assets } shouldBe
             listOf(
-                listOf(CardanoAsset(flow, "FLOW", BigInteger.valueOf(4_651_667_692L))),
-                listOf(CardanoAsset(flow, "FLOW", BigInteger.valueOf(8_760_090_905L))),
+                listOf(CardanoAsset(flow, FLOW_HEX, "FLOW", BigInteger.valueOf(4_651_667_692L))),
+                listOf(CardanoAsset(flow, FLOW_HEX, "FLOW", BigInteger.valueOf(8_760_090_905L))),
                 emptyList(),
             )
         body.fee shouldBe BigInteger.valueOf(196_433)
@@ -176,8 +294,8 @@ class CardanoSignTxTest {
         decoded.withdrawals.single().rewardAccount.startsWith("stake1") shouldBe true
         decoded.mint shouldBe
             listOf(
-                CardanoAsset(policy, "A", BigInteger.TEN),
-                CardanoAsset(policy, "B", BigInteger.valueOf(-3)),
+                CardanoAsset(policy, "41", "A", BigInteger.TEN),
+                CardanoAsset(policy, "42", "B", BigInteger.valueOf(-3)),
             )
         decoded.fee shouldBe BigInteger.valueOf(170_000)
     }
@@ -190,7 +308,7 @@ class CardanoSignTxTest {
 
         val decoded = CardanoSignTx.decode(body.hexToByteArray())
 
-        decoded.outputs.single().lovelace shouldBe BigInteger.valueOf(1_000_000)
+        checkNotNull(decoded.outputs).single().lovelace shouldBe BigInteger.valueOf(1_000_000)
         decoded.fee shouldBe BigInteger.ONE
     }
 
@@ -207,7 +325,21 @@ class CardanoSignTxTest {
         CardanoSignTx.isPaidToKey("61" + "cc".repeat(28), key) shouldBe false
     }
 
+    /** `{0: [input], 1: [output], 2: 170_000}` */
+    private fun body(inputs: String = "81$INPUT", output: String = OUTPUT): String =
+        "a3" + "00" + inputs + "01" + "81" + output + "02" + "1a00029810"
+
+    /** `[body, {}, true, null]` as a `0x` message. */
+    private fun tx(body: String): String = "0x84" + body + "a0" + "f5" + "f6"
+
     private companion object {
+        /** `[h'11…', 0]` */
+        val INPUT = "825820" + "11".repeat(32) + "00"
+        /** A mainnet enterprise address. */
+        val ADDRESS = "61" + "55".repeat(28)
+        /** `[address, 1_000_000]` */
+        val OUTPUT = "82" + "581d" + ADDRESS + "1a000f4240"
+        const val FLOW_HEX = "464c4f57"
         const val NATIVE_ASSETS_TX_ID =
             "4303cc8055daffa4a5930603845e3790c459ce2a7590e8d97b54cbd6033d8b46"
         const val PLUTUS_WITNESS_TX_ID =
