@@ -89,11 +89,19 @@ constructor(
      *
      * Throws [InvalidTransactionDataException] if the amount, balance, or change output would
      * violate the minimum UTXO value requirement.
+     *
+     * [changeMinAda] is the min-ADA of a change output holding every native asset the inputs carry,
+     * or null when no input carries any. When it is set, the change `sum(utxos) - sendAmount -
+     * signedFee` must reach it, a change of 0 included: that output is what keeps the assets at the
+     * vault, so an ADA send can never leave it out.
      */
     fun validateCardanoUTXORequirements(
         sendAmount: BigInteger,
         totalBalance: BigInteger,
         estimatedFee: BigInteger,
+        changeMinAda: BigInteger? = null,
+        utxos: List<UtxoInfo> = emptyList(),
+        signedFee: BigInteger = estimatedFee,
     ) {
         val minUTXOValue: BigInteger = Chain.Cardano.getDustThreshold
 
@@ -124,15 +132,27 @@ constructor(
         // 3. Check remaining balance (change) meets minimum UTXO requirement
         val remainingBalance = totalBalance - sendAmount - estimatedFee
         if (remainingBalance > BigInteger.ZERO && remainingBalance < minUTXOValue) {
-            val totalBalanceADA = cardanoLovelaceToAda(totalBalance)
-            throw InvalidTransactionDataException(
-                UiText.FormattedText(
-                    R.string.this_amount_would_leave_too_little_change,
-                    listOf(totalBalanceADA),
-                )
-            )
+            throw tooLittleCardanoChange(totalBalance)
+        }
+
+        // 4. With native assets on the inputs, the change output has to carry them and its min-ADA
+        if (changeMinAda != null) {
+            val inputTotal =
+                utxos.fold(BigInteger.ZERO) { sum, utxo -> sum + utxo.amount.toBigInteger() }
+            val change = inputTotal - sendAmount - signedFee
+            if (change < changeMinAda) {
+                throw tooLittleCardanoChange(totalBalance)
+            }
         }
     }
+
+    private fun tooLittleCardanoChange(totalBalance: BigInteger) =
+        InvalidTransactionDataException(
+            UiText.FormattedText(
+                R.string.this_amount_would_leave_too_little_change,
+                listOf(cardanoLovelaceToAda(totalBalance)),
+            )
+        )
 
     private fun cardanoLovelaceToAda(lovelace: BigInteger): BigDecimal =
         lovelace.toBigDecimal().divide(BigDecimal.TEN.pow(cardanoLovelaceDecimals))

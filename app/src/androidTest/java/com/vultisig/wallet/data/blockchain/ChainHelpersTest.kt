@@ -35,6 +35,7 @@ import com.vultisig.wallet.data.models.SwapKitSwapPayloadJson
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.coinType
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
+import com.vultisig.wallet.data.models.payload.CardanoTokenAsset
 import com.vultisig.wallet.data.models.payload.SwapPayload
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -44,6 +45,7 @@ import kotlinx.serialization.json.Json
 import org.bouncycastle.crypto.digests.Blake2bDigest
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -53,6 +55,7 @@ import vultisig.keysign.v1.SignSui
 import vultisig.keysign.v1.SignTon
 import vultisig.keysign.v1.TonMessage
 import wallet.core.jni.CoinType
+import wallet.core.jni.proto.Cardano
 import wallet.core.jni.proto.TheOpenNetwork
 
 class ChainHelpersTest {
@@ -1001,6 +1004,62 @@ class ChainHelpersTest {
                 tokenPayload.copy(toAmount = tokenPayload.toAmount * BigInteger.valueOf(2))
             )
         assertNotEquals(hash, doubled)
+    }
+
+    /**
+     * An ADA send with `send_max_amount: true` (as an iOS initiator, or an Android one without the
+     * #6245 fix, sends it) over an input that holds a native token. WalletCore's max plan would
+     * put the token on the recipient output with no change; the signer has to sign `toAmount`
+     * instead so the token returns to the vault in a change output.
+     *
+     * Built from the corpus's max fixture rather than added to `cardano.json`: that corpus is
+     * shared with iOS and the TS core, whose signer replaces `toAmount` when the flag is set, so
+     * this case is not byte-identical across platforms.
+     */
+    @Test
+    fun cardanoAdaMaxKeepsNativeTokensInChange() {
+        val maxPayload =
+            loadTransactionData(CARDANO_JSON_FILE)
+                .map { it.keysignPayload.toInternalKeySignPayload() }
+                .first {
+                    it.coin.isNativeToken &&
+                        (it.blockChainSpecific as BlockChainSpecific.Cardano).sendMaxAmount
+                }
+        val cardano = maxPayload.blockChainSpecific as BlockChainSpecific.Cardano
+        val snek =
+            CardanoTokenAsset(
+                policyId = "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f",
+                assetNameHex = "534e454b",
+                amount = BigInteger.valueOf(2_500_000),
+            )
+        val utxo = maxPayload.utxos.single().copy(cardanoTokens = listOf(snek))
+        val byteFee = 200_000L
+        val changeLovelace = 2_000_000L
+        val toAmount = utxo.amount - byteFee - changeLovelace
+        val payload =
+            maxPayload.copy(
+                toAmount = BigInteger.valueOf(toAmount),
+                utxos = listOf(utxo),
+                blockChainSpecific = cardano.copy(byteFee = byteFee, sendMaxAmount = true),
+            )
+
+        val input = Cardano.SigningInput.parseFrom(CardanoHelper.getPreSignedInputData(payload))
+        val plan = input.plan
+
+        assertFalse(input.transferMessage.useMaxAmount)
+        assertEquals(toAmount, plan.amount)
+        assertEquals(0, plan.outputTokensCount)
+        assertEquals(1, plan.changeTokensCount)
+        assertEquals(snek.policyId, plan.getChangeTokens(0).policyId)
+        assertEquals(snek.assetNameHex, plan.getChangeTokens(0).assetNameHex)
+        assertEquals(utxo.amount - toAmount - byteFee, plan.change)
+
+        // When `toAmount` reaches the input sum the planner sweeps every asset, flag or not.
+        assertThrows(IllegalStateException::class.java) {
+            CardanoHelper.getPreSignedInputData(
+                payload.copy(toAmount = BigInteger.valueOf(utxo.amount))
+            )
+        }
     }
 
     @Test

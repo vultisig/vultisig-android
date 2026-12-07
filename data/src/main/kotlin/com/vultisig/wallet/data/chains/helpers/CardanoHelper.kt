@@ -18,6 +18,7 @@ import com.vultisig.wallet.data.utils.Numeric.hexStringToByteArray
 import java.math.BigInteger
 import timber.log.Timber
 import wallet.core.java.AnySigner
+import wallet.core.jni.Cardano as CardanoJni
 import wallet.core.jni.CoinType
 import wallet.core.jni.DataVector
 import wallet.core.jni.PublicKey
@@ -39,6 +40,9 @@ object CardanoHelper {
      * value into the signed body, which is exactly what breaks a mixed-platform ceremony.
      */
     const val MIN_LOVELACE_ON_TOKEN_OUTPUT = 1_500_000L
+
+    /** Mainnet `coinsPerUTxOByte` protocol parameter, in lovelace. */
+    private const val COINS_PER_UTXO_BYTE = 4_310L
 
     /**
      * Assembles a [Cardano.SigningInput.Builder] from raw transaction parameters.
@@ -71,10 +75,14 @@ object CardanoHelper {
             Cardano.Transfer.newBuilder()
                 .setAmount(recipientLovelace)
                 .setToAddress(toAddress)
-                // `useMaxAmount` drains every input lovelace into the recipient output. On a token
-                // send "max" means all of the token while the lovelace stays pinned at the floor
-                // above, so the flag must never be set there.
-                .setUseMaxAmount(sendMaxAmount && tokenBundle == null)
+                // `useMaxAmount` makes WalletCore plan "send all": it spends every input, puts
+                // every input asset on the recipient output and emits no change. That is only an
+                // ADA sweep when no input carries native assets. Otherwise sign `toAmount` so the
+                // assets stay in a change output. On a token send "max" means all of the token
+                // while the lovelace stays pinned at the floor above, so the flag is never set.
+                .setUseMaxAmount(
+                    sendMaxAmount && tokenBundle == null && !carriesNativeAssets(utxos)
+                )
                 .setChangeAddress(changeAddress)
                 .setForceFee(forceFee)
         if (tokenBundle != null) {
@@ -166,6 +174,46 @@ object CardanoHelper {
             .build()
     }
 
+    /** Whether any of [utxos] carries a Cardano native asset. */
+    fun carriesNativeAssets(utxos: List<UtxoInfo>): Boolean =
+        utxos.any { it.cardanoTokens.isNotEmpty() }
+
+    /**
+     * The minimum lovelace a change output at [changeAddress] needs when it holds every native
+     * asset [utxos] carry, or `null` when none of them carries any.
+     *
+     * Initiator-only: it sizes the Max amount and the change check before Verify. It never enters
+     * the signing path, because the signed body must not depend on a per-device value; co-signers
+     * get the result only through `toAmount`.
+     */
+    fun changeMinAda(changeAddress: String, utxos: List<UtxoInfo>): BigInteger? {
+        val assets =
+            utxos
+                .flatMap { it.cardanoTokens }
+                .groupBy { it.policyId to it.assetNameHex }
+                .map { (id, parts) ->
+                    CardanoTokenAsset(
+                        policyId = id.first,
+                        assetNameHex = id.second,
+                        amount = parts.fold(BigInteger.ZERO) { sum, part -> sum + part.amount },
+                    )
+                }
+        if (assets.isEmpty()) return null
+
+        val bundle =
+            Cardano.TokenBundle.newBuilder()
+                .addAllToken(assets.map { it.toTokenAmount() })
+                .build()
+        val minAda =
+            CardanoJni.outputMinAdaAmount(
+                changeAddress,
+                bundle.toByteArray(),
+                COINS_PER_UTXO_BYTE.toString(),
+            )
+        return minAda?.toBigIntegerOrNull()?.takeIf { it.signum() > 0 }
+            ?: error("Cardano change min-ADA could not be computed")
+    }
+
     private fun CardanoTokenAsset.toTokenAmount(): Cardano.TokenAmount =
         Cardano.TokenAmount.newBuilder()
             .setPolicyId(policyId)
@@ -199,6 +247,14 @@ object CardanoHelper {
         val inputBuilder = buildSigningInputBuilder(keysignPayload)
 
         val plan = plan(inputBuilder.build())
+
+        // The planner also sweeps every input asset to the recipient when `toAmount` reaches the
+        // input sum, flag or not. An ADA send must never move native assets, so refuse to sign
+        // any plan that would.
+        val isAdaSend = !inputBuilder.transferMessage.hasTokenAmount()
+        check(!isAdaSend || plan.outputTokensCount == 0) {
+            "Cardano ADA send would move the vault's native tokens to the recipient"
+        }
 
         return inputBuilder
             .setTransferMessage(inputBuilder.transferMessage.toBuilder().setForceFee(plan.fee))

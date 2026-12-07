@@ -18,6 +18,7 @@ import com.vultisig.wallet.data.models.GasFeeParams
 import com.vultisig.wallet.data.models.TokenStandard
 import com.vultisig.wallet.data.models.TokenValue
 import com.vultisig.wallet.data.models.Transaction
+import com.vultisig.wallet.data.models.getDustThreshold
 import com.vultisig.wallet.data.models.isRippleIssuedToken
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
 import com.vultisig.wallet.data.models.settings.AppCurrency
@@ -309,14 +310,40 @@ internal class DefaultSendStrategy(
                                     chain,
                                 )
                             }
-                    val specific = applyRippleDestinationTag(specificAfterPlan, destinationTag)
+                    val specificWithTag =
+                        applyRippleDestinationTag(specificAfterPlan, destinationTag)
+
+                    // An ADA send whose inputs carry native assets keeps them in a change output,
+                    // which needs this much lovelace. Null when no input carries any.
+                    val cardanoChangeMinAda =
+                        if (
+                            chain == Chain.Cardano &&
+                                selectedToken.isNativeToken &&
+                                CardanoHelper.carriesNativeAssets(specificWithTag.utxos)
+                        ) {
+                            withContext(Dispatchers.IO) {
+                                CardanoHelper.changeMinAda(srcAddress, specificWithTag.utxos)
+                            }
+                        } else {
+                            null
+                        }
+                    val (cardanoFittedAmountInt, specific) =
+                        fitCardanoMaxToChangeFloor(
+                            amount = tokenAmountInt,
+                            token = selectedToken,
+                            dstAddress = dstAddress,
+                            memo = memo,
+                            specific = specificWithTag,
+                            changeMinAda = cardanoChangeMinAda,
+                            isMaxAmount = isMaxAmount,
+                        )
 
                     // getSpecific() re-prices EVM gas against the live base fee, so the amount
                     // sized against the earlier estimate can no longer fit under the bond that is
                     // about to be signed. Re-fit it here, against the specific itself.
                     val refittedAmountInt =
                         refitToSignedEvmFee(
-                            amount = tokenAmountInt,
+                            amount = cardanoFittedAmountInt,
                             account = selectedAccount,
                             balance = selectedTokenValue.value,
                             specific = specific,
@@ -389,9 +416,15 @@ internal class DefaultSendStrategy(
 
                         if (chain == Chain.Cardano) {
                             chainValidationService.validateCardanoUTXORequirements(
-                                sendAmount = tokenAmountInt,
+                                sendAmount = refittedAmountInt,
                                 totalBalance = selectedTokenValue.value,
                                 estimatedFee = gasFee.value,
+                                changeMinAda = cardanoChangeMinAda,
+                                utxos = specific.utxos,
+                                signedFee =
+                                    (specific.blockChainSpecific as? BlockChainSpecific.Cardano)
+                                        ?.byteFee
+                                        ?.toBigInteger() ?: gasFee.value,
                             )
                         }
 
@@ -675,6 +708,54 @@ internal class DefaultSendStrategy(
             )
         }
         return affordable
+    }
+
+    /**
+     * Re-fits an ADA Max from a vault whose inputs carry native assets to the fee about to be
+     * signed, so the change output keeps its floor: the larger of [changeMinAda] and the 1.4 ADA
+     * change minimum.
+     *
+     * The form sizes that Max before Continue, possibly before the address was entered or with the
+     * flat fee estimate, so the fee `getSpecific()` just planned can be higher. When the amount has
+     * to come down, the fee is planned again at the new amount, since the one on [specific] was
+     * planned at the larger amount. Reduces only. A send with no room left keeps its amount for the
+     * validation in `submit` to reject.
+     */
+    private suspend fun fitCardanoMaxToChangeFloor(
+        amount: BigInteger,
+        token: Coin,
+        dstAddress: String,
+        memo: String?,
+        specific: BlockChainSpecificAndUtxo,
+        changeMinAda: BigInteger?,
+        isMaxAmount: Boolean,
+    ): Pair<BigInteger, BlockChainSpecificAndUtxo> {
+        if (!isMaxAmount || changeMinAda == null || defiTypeProvider() != null) {
+            return amount to specific
+        }
+        val cardano =
+            specific.blockChainSpecific as? BlockChainSpecific.Cardano ?: return amount to specific
+        val inputTotal =
+            specific.utxos.fold(BigInteger.ZERO) { sum, utxo -> sum + utxo.amount.toBigInteger() }
+        val floor = changeMinAda.max(Chain.Cardano.getDustThreshold)
+        val fitted = inputTotal - cardano.byteFee.toBigInteger() - floor
+        if (fitted.signum() <= 0 || amount <= fitted) return amount to specific
+
+        val fee =
+            withContext(Dispatchers.IO) {
+                    CardanoHelper.estimateFee(
+                        coin = token,
+                        toAmount = fitted,
+                        toAddress = dstAddress,
+                        sendMaxAmount = false,
+                        ttl = cardano.ttl.toLong(),
+                        utxos = specific.utxos,
+                        memo = memo,
+                    )
+                }
+                .coerceAtLeast(cardano.byteFee)
+        val refitted = inputTotal - fee.toBigInteger() - floor
+        return refitted to specific.copy(blockChainSpecific = cardano.copy(byteFee = fee))
     }
 
     /**
