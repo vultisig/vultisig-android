@@ -1,5 +1,6 @@
 package com.vultisig.wallet.data.usecases
 
+import com.vultisig.wallet.data.api.chains.ton.JettonTokenInfoExtraJson
 import com.vultisig.wallet.data.api.chains.ton.JettonWalletJson
 import com.vultisig.wallet.data.api.chains.ton.JettonWalletsJson
 import com.vultisig.wallet.data.api.chains.ton.TonApi
@@ -22,6 +23,10 @@ import kotlin.time.TestTimeSource
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 
 /**
@@ -305,6 +310,117 @@ class TonJettonFinderTest {
         assertEquals(savedGta, coins.single { it.ticker == "GTA" }.contractAddress)
         assertEquals(savedUsdt, coins.single { it.ticker == "USDT" }.contractAddress)
         assertEquals(fakeBounceable(WAT_RAW), coins.single { it.ticker == "WAT" }.contractAddress)
+    }
+
+    // The refresh worker skips a turned-off coin only when the refreshed id is the very same
+    // string. A jetton added by hand as `UQ…` and then turned off must come back under that id.
+    @Test
+    fun `a turned-off jetton comes back under exactly its turned-off id`() = runTest {
+        givenListing()
+        givenRegistry()
+        val turnedOff = "WAT-Ton-${nonBounceable(fakeBounceable(WAT_RAW)!!)}"
+
+        val coins = finder.find(VAULT_ADDRESS, disabledCoinIds = setOf(turnedOff))
+
+        assertEquals(turnedOff, coins.single { it.ticker == "WAT" }.id)
+    }
+
+    // A ticker saved by manual add can differ from the indexer's; the id must still match.
+    @Test
+    fun `a turned-off jetton keeps its turned-off ticker`() = runTest {
+        givenListing()
+        givenRegistry()
+        val turnedOff = "WATCOIN-Ton-${WAT_RAW.lowercase()}"
+
+        val wat = finder.find(VAULT_ADDRESS, disabledCoinIds = setOf(turnedOff)).single {
+            it.contractAddress == WAT_RAW.lowercase()
+        }
+
+        assertEquals(turnedOff, wat.id)
+        assertEquals("WATCOIN", wat.ticker)
+    }
+
+    @Test
+    fun `a turned-off curated jetton keeps its catalog id`() = runTest {
+        givenListing()
+        givenRegistry()
+
+        val coins = finder.find(VAULT_ADDRESS, disabledCoinIds = setOf(Coins.Ton.USDT.id))
+
+        assertEquals(Coins.Ton.USDT, coins.single { it.ticker == "USDT" })
+    }
+
+    @Test
+    fun `the vault's saved spelling wins over a turned-off one`() = runTest {
+        givenListing()
+        givenRegistry()
+        val saved = nonBounceable(GTA)
+
+        val gta =
+            finder
+                .find(
+                    VAULT_ADDRESS,
+                    knownContracts = setOf(saved),
+                    disabledCoinIds = setOf("OLD-Ton-${GTA_RAW.lowercase()}"),
+                )
+                .single { it.contractAddress == saved }
+
+        assertEquals("GTA", gta.ticker)
+    }
+
+    @Test
+    fun `turned-off ids of other shapes change nothing`() = runTest {
+        givenListing()
+        givenRegistry()
+        val untouched = finder.find(VAULT_ADDRESS)
+
+        val coins =
+            finder.find(
+                VAULT_ADDRESS,
+                disabledCoinIds =
+                    setOf("GRAM-Ton", "DAI-Ethereum", "garbage", "X-Ton-not an address", "-Ton-"),
+            )
+
+        assertEquals(untouched, coins)
+    }
+
+    @Test
+    fun `an object-valued decimals drops only that jetton`() = runTest {
+        val master = listing.metadata.getValue(GTA_RAW)
+        val odd =
+            master.copy(
+                tokenInfo =
+                    master.tokenInfo.map {
+                        it.copy(
+                            extra =
+                                JettonTokenInfoExtraJson(
+                                    decimals = buildJsonObject { put("value", "9") }
+                                )
+                        )
+                    }
+            )
+        givenListing(listing.copy(metadata = listing.metadata + (GTA_RAW to odd)))
+        givenRegistry()
+
+        val coins = finder.find(VAULT_ADDRESS)
+
+        assertTrue(coins.none { it.ticker == "GTA" })
+        assertEquals(setOf("WAT", "GOATS", "USDT"), coins.map { it.ticker }.toSet())
+    }
+
+    @Test
+    fun `an object-valued registry decimals drops only that jetton`() = runTest {
+        givenListing()
+        givenRegistry(
+            registry.map {
+                if (it.symbol == "GOATS") it.copy(decimals = buildJsonArray { add(6) }) else it
+            }
+        )
+
+        val coins = finder.find(VAULT_ADDRESS)
+
+        assertTrue(coins.none { it.ticker == "GOATS" })
+        assertTrue(coins.any { it.ticker == "GTA" })
     }
 
     private companion object {

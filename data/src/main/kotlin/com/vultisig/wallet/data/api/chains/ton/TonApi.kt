@@ -12,7 +12,6 @@ import java.util.Base64
 import javax.inject.Inject
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.contentOrNull
 import wallet.core.jni.TONAddressConverter
 
 /** Display metadata for a jetton, resolved from its master contract. */
@@ -255,7 +254,7 @@ internal class TonApiImpl @Inject constructor(private val http: HttpClient) : To
         // guess would let a token be shown at the wrong scale.
         val rawDecimals =
             content?.decimals?.takeIf { it.isNotBlank() }
-                ?: info?.extra?.decimals?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: info?.extra?.decimals.decimalsText()
         val decimals =
             if (rawDecimals == null) DEFAULT_JETTON_DECIMALS
             else rawDecimals.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return null

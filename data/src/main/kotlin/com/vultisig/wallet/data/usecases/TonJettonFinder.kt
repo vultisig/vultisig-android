@@ -3,6 +3,7 @@ package com.vultisig.wallet.data.usecases
 import com.vultisig.wallet.data.api.chains.ton.JettonTokenInfoJson
 import com.vultisig.wallet.data.api.chains.ton.TonApi
 import com.vultisig.wallet.data.api.chains.ton.TonRegistryJettonJson
+import com.vultisig.wallet.data.api.chains.ton.decimalsText
 import com.vultisig.wallet.data.api.chains.ton.tonUserFriendlyAddress
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
@@ -15,8 +16,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import timber.log.Timber
 
 /**
@@ -57,8 +56,16 @@ interface TonJettonFinder {
      *   jetton added by hand keeps the one that was pasted. A discovered jetton the vault already
      *   holds is returned with the saved spelling, so its `Coin.id` matches the saved coin instead
      *   of adding the same jetton a second time.
+     * @param disabledCoinIds the ids of the vault's turned-off coins. A held jetton that matches a
+     *   turned-off TON coin by master is returned under exactly that coin's id (its saved ticker and
+     *   spelling), so the refresh worker, which skips turned-off ids by exact match, keeps it off
+     *   while the token picker can still list it to turn it back on.
      */
-    suspend fun find(address: String, knownContracts: Set<String> = emptySet()): List<Coin>
+    suspend fun find(
+        address: String,
+        knownContracts: Set<String> = emptySet(),
+        disabledCoinIds: Set<String> = emptySet(),
+    ): List<Coin>
 }
 
 internal class TonJettonFinderImpl
@@ -97,7 +104,11 @@ internal constructor(
             .toMap()
     }
 
-    override suspend fun find(address: String, knownContracts: Set<String>): List<Coin> {
+    override suspend fun find(
+        address: String,
+        knownContracts: Set<String>,
+        disabledCoinIds: Set<String>,
+    ): List<Coin> {
         val owner =
             toBounceable(address)
                 ?: run {
@@ -136,6 +147,10 @@ internal constructor(
         val metadata = listing.metadata.mapKeys { it.key.lowercase() }
         val savedSpelling =
             knownContracts.filter { it.isNotBlank() }.associateBy { toBounceable(it) ?: it }
+        val disabled =
+            disabledCoinIds
+                .mapNotNull(::parseTonCoinId)
+                .associateBy { toBounceable(it.contractAddress) ?: it.contractAddress }
 
         return held.mapNotNull { jetton ->
             val coin =
@@ -149,9 +164,30 @@ internal constructor(
                     }
                     ?: return@mapNotNull null
             val saved = savedSpelling[jetton.master]
-            if (saved != null && saved != coin.contractAddress) coin.copy(contractAddress = saved)
-            else coin
+            val turnedOff = disabled[jetton.master]
+            when {
+                saved != null ->
+                    if (saved == coin.contractAddress) coin else coin.copy(contractAddress = saved)
+                turnedOff != null ->
+                    coin.copy(
+                        ticker = turnedOff.ticker,
+                        contractAddress = turnedOff.contractAddress,
+                    )
+                else -> coin
+            }
         }
+    }
+
+    /**
+     * The ticker and contract spelling of a TON jetton's `Coin.id` (`<ticker>-Ton-<contract>`), or
+     * null for any other id. An id this can't split cleanly yields a contract that will not convert
+     * and so matches no held jetton: nothing is kept off by mistake.
+     */
+    private fun parseTonCoinId(id: String): SavedTonToken? {
+        val ticker = id.substringBefore(TON_COIN_ID_SEPARATOR, missingDelimiterValue = "")
+        val contract = id.substringAfter(TON_COIN_ID_SEPARATOR, missingDelimiterValue = "")
+        if (ticker.isEmpty() || contract.isEmpty()) return null
+        return SavedTonToken(ticker = ticker, contractAddress = contract)
     }
 
     private suspend fun verifiedRegistry(): Map<String, TonRegistryJettonJson> =
@@ -192,7 +228,7 @@ internal constructor(
         info: JettonTokenInfoJson?,
     ): Coin? {
         val ticker = info?.symbol.nonBlank() ?: entry.symbol.nonBlank() ?: return null
-        val rawDecimals = info?.extra?.decimals.nonBlankContent() ?: entry.decimals.nonBlankContent()
+        val rawDecimals = info?.extra?.decimals.decimalsText() ?: entry.decimals.decimalsText()
         val decimals =
             if (rawDecimals == null) DEFAULT_JETTON_DECIMALS
             else rawDecimals.toIntOrNull()?.takeIf { it in 0..MAX_JETTON_DECIMALS } ?: return null
@@ -218,16 +254,19 @@ internal constructor(
 
     private fun String?.nonBlank(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
-    private fun JsonPrimitive?.nonBlankContent(): String? = this?.contentOrNull.nonBlank()
-
     /**
      * A held jetton: [master] in the bounceable spelling everything is compared in, and
      * [rawMaster] as the listing spelled it, which is the key of its `metadata` entry.
      */
     private data class HeldJetton(val master: String, val rawMaster: String)
 
+    private data class SavedTonToken(val ticker: String, val contractAddress: String)
+
     private companion object {
         val REGISTRY_TTL = 1.hours
+
+        /** Joins ticker and contract in a TON jetton's contract-qualified `Coin.id`. */
+        val TON_COIN_ID_SEPARATOR = "-${Chain.Ton.id}-"
 
         /** TEP-64's decimals when a jetton's metadata omits the field. */
         const val DEFAULT_JETTON_DECIMALS = 9

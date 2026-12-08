@@ -7,7 +7,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+
 import org.junit.jupiter.api.Test
 
 internal class TonApiJettonDiscoveryTest {
@@ -131,7 +133,7 @@ internal class TonApiJettonDiscoveryTest {
             "0:404508f3bbc6674f3249317943aab9da67e087fe7ad5d976f32f6f25ebea7cc4",
             gta.address,
         )
-        assertEquals("9", gta.decimals?.contentOrNull)
+        assertEquals("9", gta.decimals.decimalsText())
         assertEquals("https://files.catbox.moe/jv0xhg.png", gta.image)
         assertNull(registry[1].decimals)
     }
@@ -149,14 +151,77 @@ internal class TonApiJettonDiscoveryTest {
         val registry = api.getJettonRegistry()
 
         assertNull(registry[0].address)
-        assertEquals("6", registry[1].decimals?.contentOrNull)
+        assertEquals("6", registry[1].decimals.decimalsText())
+    }
+
+    // toncenter's schema doesn't constrain `extra.decimals`. An object there must not fail the page
+    // and hide every other jetton; it reads as unreadable, which drops only that jetton.
+    @Test
+    fun `a listing whose decimals is an object still decodes`() = runTest {
+        val api =
+            TonApiImpl(
+                MockHttpClient.respondingWith(
+                    HttpStatusCode.OK,
+                    """{"jetton_wallets":[{"address":"0:w","jetton":"0:m","balance":"1","owner":"0:o"}],""" +
+                        """"metadata":{"0:m":{"token_info":[{"valid":true,"symbol":"ODD",""" +
+                        """"extra":{"decimals":{"value":"9"}}}]}}}""",
+                )
+            )
+
+        val response = api.getJettonWalletsByOwner(OWNER)
+
+        assertEquals(1, response.jettonWallets.size)
+        val decimals = decimalsOf(response, "0:m")
+        assertNull(decimals?.toIntOrNull())
+        assertEquals("""{"value":"9"}""", decimals)
+    }
+
+    @Test
+    fun `a registry entry whose decimals is an array still decodes`() = runTest {
+        val api =
+            TonApiImpl(
+                MockHttpClient.respondingWith(
+                    HttpStatusCode.OK,
+                    """[{"address":"0:ab","symbol":"ODD","decimals":[6]},{"address":"0:cd","symbol":"OK"}]""",
+                )
+            )
+
+        val registry = api.getJettonRegistry()
+
+        assertEquals(listOf("ODD", "OK"), registry.map { it.symbol })
+        assertNull(registry[0].decimals.decimalsText()?.toIntOrNull())
+        assertNull(registry[1].decimals.decimalsText())
+    }
+
+    @Test
+    fun `jetton metadata with an object decimals is unknown instead of failing`() = runTest {
+        val api =
+            TonApiImpl(
+                MockHttpClient.respondingWith(
+                    HttpStatusCode.OK,
+                    """{"jetton_masters":[{"address":"0:m","jetton_content":{"uri":"https://x"}}],""" +
+                        """"metadata":{"0:m":{"token_info":[{"valid":true,"symbol":"ODD",""" +
+                        """"extra":{"decimals":{"value":"9"}}}]}}}""",
+                )
+            )
+
+        assertNull(api.getJettonMetadata("0:m"))
+    }
+
+    @Test
+    fun `decimals text treats null and blank as absent`() {
+        assertNull(null.decimalsText())
+        assertNull(JsonNull.decimalsText())
+        assertNull(JsonPrimitive(" ").decimalsText())
+        assertEquals("6", JsonPrimitive(6).decimalsText())
+        assertEquals("9", JsonPrimitive(" 9 ").decimalsText())
     }
 
     private fun symbolOf(response: JettonWalletsJson, master: String) =
         response.metadata.getValue(master).tokenInfo.single().symbol
 
     private fun decimalsOf(response: JettonWalletsJson, master: String) =
-        response.metadata.getValue(master).tokenInfo.single().extra?.decimals?.contentOrNull
+        response.metadata.getValue(master).tokenInfo.single().extra?.decimals.decimalsText()
 
     /** A listing page shaped like toncenter's: wallet rows, plus master and wallet metadata. */
     private fun page(from: Int, count: Int): String {
