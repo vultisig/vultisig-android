@@ -212,7 +212,7 @@ constructor(
     }
 
     override suspend fun invalidateBalance(address: String, coin: Coin) {
-        invalidateBankBalance(coin.chain, address)
+        bankBalanceCache.invalidate(bankCacheKey(coin.chain, address))
         tokenValueDao.deleteTokenValue(
             chainId = coin.chain.id,
             address = address,

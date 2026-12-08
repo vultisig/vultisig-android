@@ -3,6 +3,7 @@ package com.vultisig.wallet.ui.models.vault
 import androidx.lifecycle.SavedStateHandle
 import com.vultisig.wallet.data.models.Address
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.models.CryptoConnectionType
 import com.vultisig.wallet.data.models.HomeBalanceDisplay
 import com.vultisig.wallet.data.models.SigningLibType
@@ -30,6 +31,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -183,7 +185,26 @@ internal class VaultAccountsViewModelTest {
     }
 
     @Test
-    fun `a confirmed transaction without a sending address re-reads without a cache drop`() =
+    fun `a confirmed transaction without a sending address drops the vault's own entry`() =
+        runTest {
+            coEvery { vaultRepository.get(VAULT_ID) } returns
+                VAULT.copy(coins = listOf(Coins.ThorChain.RUNE.copy(address = ADDRESS)))
+            viewModel()
+            runCurrent()
+
+            // Legacy swap rows don't record the sender; on that chain it is this vault's account.
+            confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, null))
+            runCurrent()
+
+            coVerifyOrder {
+                balanceRepository.invalidateBankBalance(Chain.ThorChain, ADDRESS)
+                accountsRepository.loadAddressBalances(VAULT_ID)
+            }
+            verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        }
+
+    @Test
+    fun `a confirmed transaction on a chain the vault lacks re-reads without a cache drop`() =
         runTest {
             viewModel()
             runCurrent()
@@ -194,6 +215,41 @@ internal class VaultAccountsViewModelTest {
             coVerify(exactly = 0) { balanceRepository.invalidateBankBalance(any(), any()) }
             verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
         }
+
+    @Test
+    fun `switching vaults while the cache drop waits skips the stale reload`() = runTest {
+        val vaultIds = MutableSharedFlow<String?>(replay = 1)
+        vaultIds.emit(VAULT_ID)
+        every { lastOpenedVaultRepository.lastOpenedVaultId } returns vaultIds
+        coEvery { vaultRepository.get(OTHER_VAULT_ID) } returns VAULT.copy(id = OTHER_VAULT_ID)
+        every { accountsRepository.loadAddressBalances(OTHER_VAULT_ID) } returns flowOf()
+        coEvery { accountsRepository.loadDeFiAddresses(OTHER_VAULT_ID, any()) } returns
+            flowOf(emptyList())
+        every { defaultDeFiChainsRepository.getDefaultChains(OTHER_VAULT_ID) } returns
+            flowOf(emptySet())
+        coEvery { balanceVisibilityRepository.getVisibility(OTHER_VAULT_ID) } returns true
+        coEvery { vaultDataStoreRepository.readBackupStatus(OTHER_VAULT_ID) } returns flowOf(true)
+        // The drop waits on the address's cache lock while a balance fetch holds it.
+        val fetchInFlight = CompletableDeferred<Unit>()
+        coEvery { balanceRepository.invalidateBankBalance(any(), any()) } coAnswers
+            {
+                fetchInFlight.await()
+            }
+        viewModel()
+        runCurrent()
+
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+        vaultIds.emit(OTHER_VAULT_ID)
+        runCurrent()
+        fetchInFlight.complete(Unit)
+        runCurrent()
+
+        // Only the first load: a reload of the old vault now would cancel the new vault's load and
+        // show the old vault's rows under the new one's name.
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(OTHER_VAULT_ID) }
+    }
 
     @Test
     fun `a confirmed transaction of another vault leaves the balances alone`() = runTest {

@@ -92,13 +92,6 @@ class BalanceRepositoryBankCacheTest {
     }
 
     @Test
-    fun `the broadcast invalidation reaches the CosmosApi cache too`() = runTest {
-        repository.invalidateBalance(COSMOS_ADDRESS, Coins.GaiaChain.ATOM)
-
-        coVerify(exactly = 1) { cosmosApi.invalidateBalance(COSMOS_ADDRESS) }
-    }
-
-    @Test
     fun `a chain without a bank cache touches no Cosmos API`() = runTest {
         repository.invalidateBankBalance(Chain.Ethereum, "0xabc")
 

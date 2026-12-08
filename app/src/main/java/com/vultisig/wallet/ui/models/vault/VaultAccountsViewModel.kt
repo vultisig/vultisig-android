@@ -269,17 +269,32 @@ constructor(
                 val vaultId = vaultId
                 if (vaultId == null || vaultId != confirmed.vaultId) return@collect
                 val chain = confirmed.chain
-                val address = confirmed.address
-                if (chain != null && address != null) {
+                if (chain != null) {
                     runCatchingCancellable {
-                            balanceRepository.invalidateBankBalance(chain, address)
+                            // Legacy swap rows don't record the sender, which is this vault's own
+                            // account on the chain.
+                            val address =
+                                confirmed.address ?: vaultAddressOn(vaultId, chain)
+                            if (address != null) {
+                                balanceRepository.invalidateBankBalance(chain, address)
+                            }
                         }
                         .onFailure { Timber.w(it, "Failed to drop cached balance on confirm") }
                 }
+                // The drop waits on any fetch in flight for that address; a vault switched to in
+                // the meantime must not have its rows replaced by this vault's.
+                if (this@VaultAccountsViewModel.vaultId != vaultId) return@collect
                 loadAccounts(vaultId)
             }
         }
     }
+
+    private suspend fun vaultAddressOn(vaultId: VaultId, chain: Chain): String? =
+        withContext(ioDispatcher) { vaultRepository.get(vaultId) }
+            ?.coins
+            ?.firstOrNull { it.chain == chain }
+            ?.address
+            ?.ifEmpty { null }
 
     private fun collectBalanceDisplay() {
         viewModelScope.safeLaunch {
