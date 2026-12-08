@@ -1008,57 +1008,62 @@ class ChainHelpersTest {
     }
 
     /**
-     * An ADA send with `send_max_amount: true` (as an iOS initiator, or an Android one without the
-     * #6245 fix, sends it) over an input that holds a native token. WalletCore's max plan would
-     * put the token on the recipient output with no change; the signer has to sign `toAmount`
-     * instead so the token returns to the vault in a change output.
+     * An ADA Max over an input that holds a native token. The corpus case pins, on every platform,
+     * what the #6245 initiator sends: `send_max_amount` off and `toAmount` already leaving the
+     * change floor. `sendCardano` checks its hash; this checks the Android-specific behaviour.
      *
-     * Built from the corpus's max fixture rather than added to `cardano.json`: that corpus is
-     * shared with iOS and the TS core, whose signer replaces `toAmount` when the flag is set, so
-     * this case is not byte-identical across platforms.
+     * With `send_max_amount: true` (as an iOS initiator, or an Android one without the fix, sends
+     * it) WalletCore's max plan would put the token on the recipient output with no change; the
+     * signer has to sign `toAmount` instead so the token returns to the vault in a change output.
      */
     @Test
     fun cardanoAdaMaxKeepsNativeTokensInChange() {
-        val maxPayload =
-            loadTransactionData(CARDANO_JSON_FILE)
-                .map { it.keysignPayload.toInternalKeySignPayload() }
-                .first {
-                    it.coin.isNativeToken &&
-                        (it.blockChainSpecific as BlockChainSpecific.Cardano).sendMaxAmount
-                }
-        val cardano = maxPayload.blockChainSpecific as BlockChainSpecific.Cardano
-        val snek =
-            CardanoTokenAsset(
-                policyId = "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f",
-                assetNameHex = "534e454b",
-                amount = BigInteger.valueOf(2_500_000),
-            )
-        val utxo = maxPayload.utxos.single().copy(cardanoTokens = listOf(snek))
-        val byteFee = 200_000L
-        val changeLovelace = 2_000_000L
-        val toAmount = utxo.amount - byteFee - changeLovelace
         val payload =
-            maxPayload.copy(
-                toAmount = BigInteger.valueOf(toAmount),
-                utxos = listOf(utxo),
-                blockChainSpecific = cardano.copy(byteFee = byteFee, sendMaxAmount = true),
-            )
+            loadTransactionData(CARDANO_JSON_FILE)
+                .single { it.name == CARDANO_ADA_MAX_TOKEN_CHANGE_CASE }
+                .keysignPayload
+                .toInternalKeySignPayload()
+        val cardano = payload.blockChainSpecific as BlockChainSpecific.Cardano
+        val utxo = payload.utxos.single()
+        val snek = utxo.cardanoTokens.single()
+        val byteFee = cardano.byteFee
 
-        val input = Cardano.SigningInput.parseFrom(CardanoHelper.getPreSignedInputData(payload))
+        // The case is what the initiator's Max fit produces: the input less the fee and the
+        // larger of the token's min-ADA and the 1.4 ADA change minimum, at the fee it carries.
+        assertFalse(cardano.sendMaxAmount)
+        val floor =
+            checkNotNull(CardanoHelper.changeMinAda(payload.coin.address, payload.utxos))
+                .max(Chain.Cardano.getDustThreshold)
+        val start = BigInteger.valueOf(utxo.amount - byteFee) - floor
+        assertEquals(
+            payload.toAmount to byteFee,
+            CardanoHelper.fitAdaAmountToChange(
+                coin = payload.coin,
+                amount = start,
+                toAddress = payload.toAddress,
+                ttl = cardano.ttl.toLong(),
+                utxos = payload.utxos,
+                memo = payload.memo,
+                minFee = byteFee,
+            ),
+        )
+
+        val flagged = payload.copy(blockChainSpecific = cardano.copy(sendMaxAmount = true))
+        val input = Cardano.SigningInput.parseFrom(CardanoHelper.getPreSignedInputData(flagged))
         val plan = input.plan
 
         assertFalse(input.transferMessage.useMaxAmount)
-        assertEquals(toAmount, plan.amount)
+        assertEquals(payload.toAmount.toLong(), plan.amount)
         assertEquals(0, plan.outputTokensCount)
         assertEquals(1, plan.changeTokensCount)
         assertEquals(snek.policyId, plan.getChangeTokens(0).policyId)
         assertEquals(snek.assetNameHex, plan.getChangeTokens(0).assetNameHex)
-        assertEquals(utxo.amount - toAmount - byteFee, plan.change)
+        assertEquals(utxo.amount - payload.toAmount.toLong() - byteFee, plan.change)
 
         // When `toAmount` reaches the input sum the planner sweeps every asset, flag or not.
         assertThrows(IllegalStateException::class.java) {
             CardanoHelper.getPreSignedInputData(
-                payload.copy(toAmount = BigInteger.valueOf(utxo.amount))
+                flagged.copy(toAmount = BigInteger.valueOf(utxo.amount))
             )
         }
     }
@@ -1074,24 +1079,26 @@ class ChainHelpersTest {
     fun cardanoAdaChangeFitFollowsTheSelectedInputs() {
         val base =
             loadTransactionData(CARDANO_JSON_FILE)
-                .map { it.keysignPayload.toInternalKeySignPayload() }
-                .first {
-                    it.coin.isNativeToken &&
-                        (it.blockChainSpecific as BlockChainSpecific.Cardano).sendMaxAmount
-                }
+                .single { it.name == CARDANO_ADA_MAX_TOKEN_CHANGE_CASE }
+                .keysignPayload
+                .toInternalKeySignPayload()
         val cardano = base.blockChainSpecific as BlockChainSpecific.Cardano
         val coin = base.coin
         val ttl = cardano.ttl.toLong()
+        val policyId = base.utxos.single().cardanoTokens.single().policyId
         val assets =
             (0 until 30).map { i ->
                 CardanoTokenAsset(
-                    policyId = "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f",
+                    policyId = policyId,
                     assetNameHex = "%064x".format(i),
                     amount = BigInteger.ONE,
                 )
             }
         val tokenUtxo = base.utxos.single().copy(amount = 9_000_000, cardanoTokens = assets)
-        val adaUtxo = base.utxos.single().copy(index = 1u, amount = 1_000_000)
+        val adaUtxo =
+            base.utxos
+                .single()
+                .copy(index = 1u, amount = 1_000_000, cardanoTokens = emptyList())
         val utxos = listOf(tokenUtxo, adaUtxo)
         val fee = 220_000L
 
@@ -1322,6 +1329,8 @@ class ChainHelpersTest {
         private const val TRON_JSON_FILE = "tron.json"
 
         private const val CARDANO_JSON_FILE = "cardano.json"
+        private const val CARDANO_ADA_MAX_TOKEN_CHANGE_CASE =
+            "Send ADA - max amount, native token kept in change"
 
         private const val THORCHAIN_SWAP_JSON_FILE = "thorchainswap.json"
         private const val THORCHAIN_SWAP_LIMIT_ORDER_JSON_FILE = "thorchainswap-limit-order.json"
@@ -1381,7 +1390,9 @@ class ChainHelpersTest {
         // only the Balances call index changed, pinned alongside vultisig-sdk's copies.
         // +2: near.json (named + implicit receiver), byte-identical to the vultisig-sdk and iOS
         // copies. -1: "Send Blast ETH" in evm-chain-matrix.json, dropped with the chain.
-        private const val EXPECTED_CASE_COUNT = 89
+        // +1: cardano.json "Send ADA - max amount, native token kept in change" (#6245), landed
+        // here first; vultisig-ios and the TS core mirror it in follow-ups.
+        private const val EXPECTED_CASE_COUNT = 90
 
         private const val HEX_PUBLIC_KEY =
             "023e4b76861289ad4528b33c2fd21b3a5160cd37b3294234914e21efb6ed4a452b"

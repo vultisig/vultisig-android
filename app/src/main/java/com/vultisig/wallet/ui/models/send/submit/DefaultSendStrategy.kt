@@ -313,40 +313,29 @@ internal class DefaultSendStrategy(
                     val specificWithTag =
                         applyRippleDestinationTag(specificAfterPlan, destinationTag)
 
-                    // An ADA send whose inputs carry native assets keeps them in a change output,
-                    // which needs this much lovelace. Null when no input carries any.
-                    val cardanoChangeMinAda =
-                        if (
-                            chain == Chain.Cardano &&
-                                selectedToken.isNativeToken &&
-                                CardanoHelper.carriesNativeAssets(specificWithTag.utxos)
-                        ) {
-                            withContext(Dispatchers.IO) {
-                                CardanoHelper.changeMinAda(srcAddress, specificWithTag.utxos)
-                            }
+                    // The one Cardano gate of this flow: an ADA send whose inputs carry native
+                    // assets keeps them in a change output and may need its Max re-fitted. Every
+                    // other send passes straight through.
+                    val cardanoFit =
+                        if (chain == Chain.Cardano && selectedToken.isNativeToken) {
+                            fitCardanoAdaSend(
+                                amount = tokenAmountInt,
+                                token = selectedToken,
+                                srcAddress = srcAddress,
+                                dstAddress = dstAddress,
+                                memo = memo,
+                                specific = specificWithTag,
+                                isMaxAmount = isMaxAmount,
+                            )
                         } else {
                             null
                         }
-                    val (cardanoFittedAmountInt, specific) =
-                        fitCardanoMaxToChangeFloor(
-                            amount = tokenAmountInt,
-                            token = selectedToken,
-                            dstAddress = dstAddress,
-                            memo = memo,
-                            specific = specificWithTag,
-                            changeMinAda = cardanoChangeMinAda,
-                            isMaxAmount = isMaxAmount,
-                        )
+                    val cardanoFittedAmountInt = cardanoFit?.amount ?: tokenAmountInt
+                    val specific = cardanoFit?.specific ?: specificWithTag
                     // The re-fit can raise the fee it signs above the form's; Verify and the
                     // stored transaction show the fee that is signed.
                     val signedGasFee =
-                        if (specific !== specificWithTag) {
-                            (specific.blockChainSpecific as? BlockChainSpecific.Cardano)?.let {
-                                gasFee.copy(value = it.byteFee.toBigInteger())
-                            } ?: gasFee
-                        } else {
-                            gasFee
-                        }
+                        cardanoFit?.refitFee?.let { gasFee.copy(value = it) } ?: gasFee
 
                     // getSpecific() re-prices EVM gas against the live base fee, so the amount
                     // sized against the earlier estimate can no longer fit under the bond that is
@@ -430,14 +419,17 @@ internal class DefaultSendStrategy(
                                 totalBalance = selectedTokenValue.value,
                                 estimatedFee = gasFee.value,
                                 tokenChangeShortfall =
-                                    cardanoTokenChangeShortfall(
-                                        amount = refittedAmountInt,
-                                        token = selectedToken,
-                                        dstAddress = dstAddress,
-                                        memo = memo,
-                                        specific = specific,
-                                        changeMinAda = cardanoChangeMinAda,
-                                    ),
+                                    if (cardanoFit?.keepsTokenChange == true) {
+                                        cardanoTokenChangeShortfall(
+                                            amount = refittedAmountInt,
+                                            token = selectedToken,
+                                            dstAddress = dstAddress,
+                                            memo = memo,
+                                            specific = specific,
+                                        )
+                                    } else {
+                                        null
+                                    },
                                 signedFee =
                                     (specific.blockChainSpecific as? BlockChainSpecific.Cardano)
                                         ?.byteFee
@@ -728,35 +720,56 @@ internal class DefaultSendStrategy(
     }
 
     /**
-     * Re-fits an ADA Max from a vault whose inputs carry native assets to the fee about to be
-     * signed, so the change output keeps its floor: the larger of [changeMinAda] and the 1.4 ADA
-     * change minimum, then whatever the exact plan's change needs on top
-     * (`CardanoHelper.fitAdaAmountToChange`).
+     * What `submit` sends for an ADA send.
      *
-     * The form sizes that Max before Continue, possibly before the address was entered or with the
-     * flat fee estimate, so the fee `getSpecific()` just planned can be higher. Reduces only, and
-     * the fee it returns never drops below the one on [specific]. A send with no room left keeps
-     * its amount for the validation in `submit` to reject.
+     * @property keepsTokenChange the inputs carry native assets, so the change output has to keep
+     *   them and its min-ADA
+     * @property refitFee the fee the Max re-fit signs, or null when [amount] and [specific] are the
+     *   ones passed in
      */
-    private suspend fun fitCardanoMaxToChangeFloor(
+    private data class CardanoAdaFit(
+        val amount: BigInteger,
+        val specific: BlockChainSpecificAndUtxo,
+        val keepsTokenChange: Boolean,
+        val refitFee: BigInteger?,
+    )
+
+    /**
+     * Sizes an ADA send for the change output its inputs need. When no input carries a native
+     * asset, the send passes through unchanged.
+     *
+     * Otherwise a Max is re-fitted to the fee about to be signed, so the change output keeps its
+     * floor: the larger of the assets' min-ADA and the 1.4 ADA change minimum, then whatever the
+     * exact plan's change needs on top (`CardanoHelper.fitAdaAmountToChange`). The form sizes that
+     * Max before Continue, possibly before the address was entered or with the flat fee estimate,
+     * so the fee `getSpecific()` just planned can be higher. Reduces only, and the fee it signs
+     * never drops below the one on [specific]. A send with no room left keeps its amount for the
+     * validation in `submit` to reject.
+     */
+    private suspend fun fitCardanoAdaSend(
         amount: BigInteger,
         token: Coin,
+        srcAddress: String,
         dstAddress: String,
         memo: String?,
         specific: BlockChainSpecificAndUtxo,
-        changeMinAda: BigInteger?,
         isMaxAmount: Boolean,
-    ): Pair<BigInteger, BlockChainSpecificAndUtxo> {
-        if (!isMaxAmount || changeMinAda == null || defiTypeProvider() != null) {
-            return amount to specific
-        }
-        val cardano =
-            specific.blockChainSpecific as? BlockChainSpecific.Cardano ?: return amount to specific
+    ): CardanoAdaFit {
+        val unchanged =
+            CardanoAdaFit(amount, specific, keepsTokenChange = false, refitFee = null)
+        if (!CardanoHelper.carriesNativeAssets(specific.utxos)) return unchanged
+        val changeMinAda =
+            withContext(Dispatchers.IO) { CardanoHelper.changeMinAda(srcAddress, specific.utxos) }
+                ?: return unchanged
+        val kept = unchanged.copy(keepsTokenChange = true)
+
+        if (!isMaxAmount || defiTypeProvider() != null) return kept
+        val cardano = specific.blockChainSpecific as? BlockChainSpecific.Cardano ?: return kept
         val inputTotal =
             specific.utxos.fold(BigInteger.ZERO) { sum, utxo -> sum + utxo.amount.toBigInteger() }
         val floor = changeMinAda.max(Chain.Cardano.getDustThreshold)
         val start = amount.min(inputTotal - cardano.byteFee.toBigInteger() - floor)
-        if (start.signum() <= 0) return amount to specific
+        if (start.signum() <= 0) return kept
 
         val (fitted, fee) =
             withContext(Dispatchers.IO) {
@@ -770,15 +783,18 @@ internal class DefaultSendStrategy(
                     minFee = cardano.byteFee,
                 )
             }
-        if (fitted.signum() <= 0) return amount to specific
-        if (fitted == amount && fee == cardano.byteFee) return amount to specific
-        return fitted to specific.copy(blockChainSpecific = cardano.copy(byteFee = fee))
+        if (fitted.signum() <= 0) return kept
+        if (fitted == amount && fee == cardano.byteFee) return kept
+        return kept.copy(
+            amount = fitted,
+            specific = specific.copy(blockChainSpecific = cardano.copy(byteFee = fee)),
+            refitFee = fee.toBigInteger(),
+        )
     }
 
     /**
      * How far the planned change output of an ADA send over token-bearing inputs falls short of
-     * its min-ADA, planned with the fee about to be signed. Null when no input carries native
-     * assets, which leaves the regular change checks in charge.
+     * its min-ADA, planned with the fee about to be signed.
      */
     private suspend fun cardanoTokenChangeShortfall(
         amount: BigInteger,
@@ -786,9 +802,7 @@ internal class DefaultSendStrategy(
         dstAddress: String,
         memo: String?,
         specific: BlockChainSpecificAndUtxo,
-        changeMinAda: BigInteger?,
     ): BigInteger? {
-        if (changeMinAda == null) return null
         val cardano = specific.blockChainSpecific as? BlockChainSpecific.Cardano ?: return null
         return withContext(Dispatchers.IO) {
             CardanoHelper.adaSendChangeShortfall(
