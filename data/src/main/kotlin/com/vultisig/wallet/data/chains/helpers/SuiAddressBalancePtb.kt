@@ -66,8 +66,8 @@ internal object SuiAddressBalancePtb {
         val builder =
             Sui.SigningInput.newBuilder()
                 .setSigner(transfer.sender)
-                .setGasBudget(transfer.gasBudget.longValueExact())
-                .setReferenceGasPrice(transfer.gasPrice.longValueExact())
+                .setGasBudget(transfer.gasBudget.toUInt64Long())
+                .setReferenceGasPrice(transfer.gasPrice.toUInt64Long())
 
         if (transfer.gasPayment == null) {
             builder.setValidDuring(
@@ -83,11 +83,11 @@ internal object SuiAddressBalancePtb {
             val paySui =
                 Sui.PaySui.newBuilder()
                     .addRecipients(transfer.recipient)
-                    .addAmounts(transfer.amount.longValueExact())
+                    .addAmounts(transfer.amount.toUInt64Long())
             transfer.gasPayment?.let { paySui.addInputCoins(toObjectRef(it)) }
             paySui.addAllInputCoins(transfer.ownedCoins.map(::toObjectRef))
             if (transfer.withdrawal > BigInteger.ZERO) {
-                paySui.setAddressBalanceAmount(transfer.withdrawal.longValueExact())
+                paySui.setAddressBalanceAmount(transfer.withdrawal.toUInt64Long())
             }
             builder.setPaySui(paySui)
         } else {
@@ -95,10 +95,10 @@ internal object SuiAddressBalancePtb {
                 Sui.Pay.newBuilder()
                     .addAllInputCoins(transfer.ownedCoins.map(::toObjectRef))
                     .addRecipients(transfer.recipient)
-                    .addAmounts(transfer.amount.longValueExact())
+                    .addAmounts(transfer.amount.toUInt64Long())
             if (transfer.withdrawal > BigInteger.ZERO) {
                 pay.setCoinType(transfer.coinType)
-                pay.setAddressBalanceAmount(transfer.withdrawal.longValueExact())
+                pay.setAddressBalanceAmount(transfer.withdrawal.toUInt64Long())
             }
             transfer.gasPayment?.let { pay.setGas(toObjectRef(it)) }
             builder.setPay(pay)
@@ -130,4 +130,12 @@ internal object SuiAddressBalancePtb {
             .setVersion(ref.version)
             .setObjectDigest(ref.digest)
             .build()
+
+    // BigInteger.longValueExact() requires API 31+ (minSdk is 30) and caps at Long.MAX_VALUE.
+    private fun BigInteger.toUInt64Long(): Long {
+        require(signum() >= 0 && bitLength() <= Long.SIZE_BITS) {
+            "Sui uint64 value out of range: $this"
+        }
+        return toLong()
+    }
 }
