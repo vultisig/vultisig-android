@@ -189,7 +189,10 @@ internal class VaultAccountsViewModelTest {
             pushNotificationManager = pushNotificationManager,
             snackbarFlow = snackbarFlow,
             transactionHistoryRepository =
-                mockk(relaxed = true) { every { confirmedVaultIds } returns MutableSharedFlow() },
+                mockk(relaxed = true) {
+                    every { confirmedTransactions } returns MutableSharedFlow()
+                },
+            balanceRepository = mockk(relaxed = true),
             refreshPendingTransactions = mockk(relaxed = true),
             ioDispatcher = testDispatcher,
         )

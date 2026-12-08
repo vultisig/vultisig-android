@@ -30,6 +30,7 @@ import com.vultisig.wallet.data.models.isSwapSupported
 import com.vultisig.wallet.data.models.selectedDeFiAddresses
 import com.vultisig.wallet.data.models.toDefi
 import com.vultisig.wallet.data.repositories.AccountsRepository
+import com.vultisig.wallet.data.repositories.BalanceRepository
 import com.vultisig.wallet.data.repositories.BalanceVisibilityRepository
 import com.vultisig.wallet.data.repositories.CryptoConnectionTypeRepository
 import com.vultisig.wallet.data.repositories.DefaultDeFiChainsRepository
@@ -49,6 +50,7 @@ import com.vultisig.wallet.data.usecases.HasCircleAccountUseCase
 import com.vultisig.wallet.data.usecases.IsGlobalBackupReminderRequiredUseCase
 import com.vultisig.wallet.data.usecases.NeverShowGlobalBackupReminderUseCase
 import com.vultisig.wallet.data.usecases.RefreshPendingTransactionsUseCase
+import com.vultisig.wallet.data.utils.runCatchingCancellable
 import com.vultisig.wallet.data.utils.safeLaunch
 import com.vultisig.wallet.ui.components.v2.snackbar.SnackbarType
 import com.vultisig.wallet.ui.models.mappers.AddressToUiModelMapper
@@ -201,6 +203,7 @@ constructor(
     private val pushNotificationManager: PushNotificationManager,
     private val snackbarFlow: SnackbarFlow,
     private val transactionHistoryRepository: TransactionHistoryRepository,
+    private val balanceRepository: BalanceRepository,
     private val refreshPendingTransactions: RefreshPendingTransactionsUseCase,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -256,13 +259,24 @@ constructor(
      * On account-based chains the node answers with the pre-transaction balance until the block is
      * mined, so the load Home ran when Done was tapped usually still shows it. Ignores the resume
      * throttle on purpose: a load from a few seconds earlier is exactly the one that may have read
-     * the stale balance.
+     * the stale balance. For the same reason the sending account's cached bank balance is dropped
+     * first — on Cosmos-family chains that load's response is still cached when a fast block
+     * confirms.
      */
     private fun collectConfirmedTransactions() {
         viewModelScope.safeLaunch {
-            transactionHistoryRepository.confirmedVaultIds.collect { confirmedVaultId ->
+            transactionHistoryRepository.confirmedTransactions.collect { confirmed ->
                 val vaultId = vaultId
-                if (vaultId != null && vaultId == confirmedVaultId) loadAccounts(vaultId)
+                if (vaultId == null || vaultId != confirmed.vaultId) return@collect
+                val chain = confirmed.chain
+                val address = confirmed.address
+                if (chain != null && address != null) {
+                    runCatchingCancellable {
+                            balanceRepository.invalidateBankBalance(chain, address)
+                        }
+                        .onFailure { Timber.w(it, "Failed to drop cached balance on confirm") }
+                }
+                loadAccounts(vaultId)
             }
         }
     }

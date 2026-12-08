@@ -2,13 +2,16 @@ package com.vultisig.wallet.ui.models.vault
 
 import androidx.lifecycle.SavedStateHandle
 import com.vultisig.wallet.data.models.Address
+import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.CryptoConnectionType
 import com.vultisig.wallet.data.models.HomeBalanceDisplay
 import com.vultisig.wallet.data.models.SigningLibType
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.repositories.AccountsRepository
 import com.vultisig.wallet.data.repositories.AddressBalancesUpdate
+import com.vultisig.wallet.data.repositories.BalanceRepository
 import com.vultisig.wallet.data.repositories.BalanceVisibilityRepository
+import com.vultisig.wallet.data.repositories.ConfirmedTransaction
 import com.vultisig.wallet.data.repositories.CryptoConnectionTypeRepository
 import com.vultisig.wallet.data.repositories.DefaultDeFiChainsRepository
 import com.vultisig.wallet.data.repositories.LastOpenedVaultRepository
@@ -22,6 +25,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -66,8 +70,9 @@ internal class VaultAccountsViewModelTest {
     private lateinit var hasCircleAccount: HasCircleAccountUseCase
     private lateinit var transactionHistoryRepository: TransactionHistoryRepository
     private lateinit var refreshPendingTransactions: RefreshPendingTransactionsUseCase
+    private lateinit var balanceRepository: BalanceRepository
 
-    private val confirmedVaultIds = MutableSharedFlow<String>()
+    private val confirmedTransactions = MutableSharedFlow<ConfirmedTransaction>()
 
     private val connectionType = MutableStateFlow(CryptoConnectionType.Wallet)
 
@@ -85,8 +90,9 @@ internal class VaultAccountsViewModelTest {
         hasCircleAccount = mockk(relaxed = true)
         transactionHistoryRepository = mockk(relaxed = true)
         refreshPendingTransactions = mockk(relaxed = true)
+        balanceRepository = mockk(relaxed = true)
 
-        every { transactionHistoryRepository.confirmedVaultIds } returns confirmedVaultIds
+        every { transactionHistoryRepository.confirmedTransactions } returns confirmedTransactions
         every { lastOpenedVaultRepository.lastOpenedVaultId } returns flowOf(VAULT_ID)
         coEvery { vaultRepository.get(VAULT_ID) } returns VAULT
         every { cryptoConnectionTypeRepository.activeCryptoConnectionFlow } returns connectionType
@@ -138,21 +144,67 @@ internal class VaultAccountsViewModelTest {
 
         // Straight after the first load, inside the resume throttle: that load is the one that may
         // have read the balance before the transaction was mined.
-        confirmedVaultIds.emit(VAULT_ID)
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
         runCurrent()
 
         verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
     }
 
     @Test
+    fun `a confirmed transaction drops the sender's cached balance before re-reading`() = runTest {
+        viewModel()
+        runCurrent()
+
+        // THORChain's bank balance is cached for longer than a block takes: the load Home ran on
+        // Done would otherwise be answered again with the pre-transaction amount.
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+
+        coVerifyOrder {
+            balanceRepository.invalidateBankBalance(Chain.ThorChain, ADDRESS)
+            accountsRepository.loadAddressBalances(VAULT_ID)
+        }
+    }
+
+    @Test
+    fun `a failed cache drop still re-reads the balances`() = runTest {
+        coEvery { balanceRepository.invalidateBankBalance(any(), any()) } throws
+            IllegalStateException("boom")
+        viewModel()
+        runCurrent()
+
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+
+        // Both confirmations reload: the failure neither skips the read nor ends the collector.
+        verify(exactly = 3) { accountsRepository.loadAddressBalances(VAULT_ID) }
+    }
+
+    @Test
+    fun `a confirmed transaction without a sending address re-reads without a cache drop`() =
+        runTest {
+            viewModel()
+            runCurrent()
+
+            confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, null))
+            runCurrent()
+
+            coVerify(exactly = 0) { balanceRepository.invalidateBankBalance(any(), any()) }
+            verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        }
+
+    @Test
     fun `a confirmed transaction of another vault leaves the balances alone`() = runTest {
         viewModel()
         runCurrent()
 
-        confirmedVaultIds.emit(OTHER_VAULT_ID)
+        confirmedTransactions.emit(ConfirmedTransaction(OTHER_VAULT_ID, Chain.ThorChain, ADDRESS))
         runCurrent()
 
         verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 0) { balanceRepository.invalidateBankBalance(any(), any()) }
     }
 
     @Test
@@ -466,6 +518,7 @@ internal class VaultAccountsViewModelTest {
             pushNotificationManager = mockk(relaxed = true),
             snackbarFlow = mockk(relaxed = true),
             transactionHistoryRepository = transactionHistoryRepository,
+            balanceRepository = balanceRepository,
             refreshPendingTransactions = refreshPendingTransactions,
             ioDispatcher = testDispatcher,
         )
@@ -473,6 +526,7 @@ internal class VaultAccountsViewModelTest {
     private companion object {
         const val VAULT_ID = "vault-id"
         const val OTHER_VAULT_ID = "other-vault-id"
+        const val ADDRESS = "thor1sender"
 
         // Mirrors RESUME_REFRESH_THROTTLE, which is private to the ViewModel.
         val THROTTLE_WINDOW = 15.seconds

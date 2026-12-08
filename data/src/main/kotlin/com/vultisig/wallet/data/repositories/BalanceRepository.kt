@@ -150,6 +150,13 @@ interface BalanceRepository {
 
     suspend fun invalidateBalance(address: String, coin: Coin)
 
+    /**
+     * Drops the in-memory bank-balance response cached for [address] on [chain], so the next
+     * [getTokenValue] reads the node. Leaves the stored token values in place: the screen keeps
+     * showing the last known amount until the fresh one arrives.
+     */
+    suspend fun invalidateBankBalance(chain: Chain, address: String)
+
     suspend fun invalidateDeFiBalance(address: String, chain: Chain, vaultId: String)
 }
 
@@ -205,13 +212,23 @@ constructor(
     }
 
     override suspend fun invalidateBalance(address: String, coin: Coin) {
-        bankBalanceCache.invalidate(bankCacheKey(coin.chain, address))
+        invalidateBankBalance(coin.chain, address)
         tokenValueDao.deleteTokenValue(
             chainId = coin.chain.id,
             address = address,
             ticker = coin.ticker,
             contractAddress = coin.contractAddress,
         )
+    }
+
+    override suspend fun invalidateBankBalance(chain: Chain, address: String) {
+        when {
+            chain == ThorChain || chain == MayaChain ->
+                bankBalanceCache.invalidate(bankCacheKey(chain, address))
+            // The other Cosmos chains cache inside their CosmosApi instead of here.
+            chain.standard == TokenStandard.COSMOS ->
+                cosmosApiFactory.createCosmosApi(chain).invalidateBalance(address)
+        }
     }
 
     override suspend fun invalidateDeFiBalance(address: String, chain: Chain, vaultId: String) {

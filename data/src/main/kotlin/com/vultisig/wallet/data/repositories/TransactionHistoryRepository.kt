@@ -32,13 +32,13 @@ interface TransactionHistoryRepository {
     )
 
     /**
-     * The vault id of each row [updateTransactionStatus] moves to Confirmed, emitted once per row.
+     * Each row [updateTransactionStatus] moves to Confirmed, emitted once per row.
      *
      * Confirmation is the first point a balance re-read is reliable on account-based chains: until
      * the block is mined the node still answers with the pre-transaction balance. Not replayed — a
      * screen that starts collecting later reads balances on its own first load.
      */
-    val confirmedVaultIds: SharedFlow<String>
+    val confirmedTransactions: SharedFlow<ConfirmedTransaction>
 
     suspend fun updateTransactionStatus(chain: String, txHash: String, result: TransactionResult)
 
@@ -84,6 +84,13 @@ interface TransactionHistoryRepository {
     suspend fun incrementRetryCount(chain: String, txHash: String)
 }
 
+/**
+ * A transaction that just confirmed. [chain] and [address] name the sending account, whose balance
+ * the confirmation changed; either is null when the row doesn't record it (unknown chain id, legacy
+ * swap without a sending address).
+ */
+data class ConfirmedTransaction(val vaultId: String, val chain: Chain?, val address: String?)
+
 enum class TransactionHistoryType {
     OVERVIEW,
     SWAPS,
@@ -93,12 +100,13 @@ enum class TransactionHistoryType {
 class TransactionHistoryRepositoryImpl @Inject constructor(private val dao: TransactionHistoryDao) :
     TransactionHistoryRepository {
 
-    private val _confirmedVaultIds =
-        MutableSharedFlow<String>(
+    private val _confirmedTransactions =
+        MutableSharedFlow<ConfirmedTransaction>(
             extraBufferCapacity = CONFIRMED_BUFFER,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
-    override val confirmedVaultIds: SharedFlow<String> = _confirmedVaultIds.asSharedFlow()
+    override val confirmedTransactions: SharedFlow<ConfirmedTransaction> =
+        _confirmedTransactions.asSharedFlow()
 
     override suspend fun recordTransaction(
         vaultId: String,
@@ -119,7 +127,15 @@ class TransactionHistoryRepositoryImpl @Inject constructor(private val dao: Tran
                 // The DAO skips terminal rows, so a repeat Confirmed write reports nothing.
                 val updated = dao.updateToConfirmed(id = id, confirmedAt = now, lastCheckedAt = now)
                 if (updated > 0) {
-                    dao.getById(id)?.let { _confirmedVaultIds.tryEmit(it.vaultId) }
+                    dao.getById(id)?.let { row ->
+                        _confirmedTransactions.tryEmit(
+                            ConfirmedTransaction(
+                                vaultId = row.vaultId,
+                                chain = Chain.fromRawOrNull(row.chain),
+                                address = row.payload.fromAddressOrNull?.ifEmpty { null },
+                            )
+                        )
+                    }
                 }
             }
             is TransactionResult.Failed ->

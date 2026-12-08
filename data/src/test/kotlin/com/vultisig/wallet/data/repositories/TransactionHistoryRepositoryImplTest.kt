@@ -4,6 +4,7 @@ import com.vultisig.wallet.data.db.dao.TransactionHistoryDao
 import com.vultisig.wallet.data.db.models.TransactionHistoryEntity
 import com.vultisig.wallet.data.db.models.TransactionStatus
 import com.vultisig.wallet.data.db.models.TransactionType
+import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.SendTransactionHistoryData
 import com.vultisig.wallet.data.models.TransactionHistoryData
 import com.vultisig.wallet.data.models.UnknownTransactionHistoryData
@@ -49,19 +50,31 @@ internal class TransactionHistoryRepositoryImplTest {
     }
 
     @Test
-    fun `a Confirmed write that settles a row emits its vault id once`() = runTest {
-        val emitted = collectConfirmedVaultIds()
+    fun `a Confirmed write that settles a row emits its vault, chain and sender once`() = runTest {
+        coEvery { dao.getById(EXPECTED_ID) } returns
+            entity(CHAIN, TX_HASH, fromAddress = FROM_ADDRESS)
+        val emitted = collectConfirmedTransactions()
 
         repository.updateTransactionStatus(CHAIN, TX_HASH, TransactionResult.Confirmed)
 
-        assertEquals(listOf(VAULT_ID), emitted)
+        assertEquals(listOf(ConfirmedTransaction(VAULT_ID, Chain.Bitcoin, FROM_ADDRESS)), emitted)
+    }
+
+    @Test
+    fun `a confirmed row without a sending address emits a null address`() = runTest {
+        // Rows recorded before the sender was stored carry an empty one, which names no account.
+        val emitted = collectConfirmedTransactions()
+
+        repository.updateTransactionStatus(CHAIN, TX_HASH, TransactionResult.Confirmed)
+
+        assertEquals(listOf(ConfirmedTransaction(VAULT_ID, Chain.Bitcoin, null)), emitted)
     }
 
     @Test
     fun `a repeat Confirmed write on a settled row emits nothing`() = runTest {
         // The DAO's terminal-state guard leaves an already-confirmed row untouched.
         coEvery { dao.updateToConfirmed(any(), any(), any()) } returns 0
-        val emitted = collectConfirmedVaultIds()
+        val emitted = collectConfirmedTransactions()
 
         repository.updateTransactionStatus(CHAIN, TX_HASH, TransactionResult.Confirmed)
 
@@ -70,7 +83,7 @@ internal class TransactionHistoryRepositoryImplTest {
 
     @Test
     fun `a status write other than Confirmed emits nothing`() = runTest {
-        val emitted = collectConfirmedVaultIds()
+        val emitted = collectConfirmedTransactions()
 
         listOf(
                 TransactionResult.Failed("reverted"),
@@ -207,15 +220,19 @@ internal class TransactionHistoryRepositoryImplTest {
         assertNull(transform.captured(UnknownTransactionHistoryData("{}")))
     }
 
-    private fun TestScope.collectConfirmedVaultIds(): List<String> {
-        val emitted = mutableListOf<String>()
+    private fun TestScope.collectConfirmedTransactions(): List<ConfirmedTransaction> {
+        val emitted = mutableListOf<ConfirmedTransaction>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            repository.confirmedVaultIds.toList(emitted)
+            repository.confirmedTransactions.toList(emitted)
         }
         return emitted
     }
 
-    private fun entity(chain: String, txHash: String): TransactionHistoryEntity =
+    private fun entity(
+        chain: String,
+        txHash: String,
+        fromAddress: String = "",
+    ): TransactionHistoryEntity =
         TransactionHistoryEntity(
             id = "$chain:$txHash",
             vaultId = VAULT_ID,
@@ -227,7 +244,7 @@ internal class TransactionHistoryRepositoryImplTest {
             explorerUrl = "",
             payload =
                 SendTransactionHistoryData(
-                    fromAddress = "",
+                    fromAddress = fromAddress,
                     toAddress = "",
                     amount = "0",
                     token = "",
@@ -245,6 +262,7 @@ internal class TransactionHistoryRepositoryImplTest {
         const val VAULT_ID = "vault"
         const val CHAIN = "Bitcoin"
         const val TX_HASH = "abc123"
+        const val FROM_ADDRESS = "bc1qsender"
         const val EXPECTED_ID = "$CHAIN:$TX_HASH"
     }
 }
