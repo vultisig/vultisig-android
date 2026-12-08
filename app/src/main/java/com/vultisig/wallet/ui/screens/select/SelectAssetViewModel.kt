@@ -13,7 +13,7 @@ import com.vultisig.wallet.data.models.Address
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.ImageModel
-import com.vultisig.wallet.data.models.canSelectTokens
+import com.vultisig.wallet.data.models.canAddCustomToken
 import com.vultisig.wallet.data.models.getCoinLogo
 import com.vultisig.wallet.data.models.isLpToken
 import com.vultisig.wallet.data.models.isRippleIssuedToken
@@ -97,7 +97,7 @@ constructor(
     val state =
         MutableStateFlow(
             Chain.fromRaw(args.preselectedNetworkId).let { chain ->
-                SelectAssetUiModel(selectedChain = chain, canAddCustomToken = chain.canSelectTokens)
+                SelectAssetUiModel(selectedChain = chain, canAddCustomToken = chain.canAddCustomToken)
             }
         )
 
@@ -215,7 +215,7 @@ constructor(
     }
 
     fun selectChain(chain: Chain) {
-        state.update { it.copy(selectedChain = chain, canAddCustomToken = chain.canSelectTokens) }
+        state.update { it.copy(selectedChain = chain, canAddCustomToken = chain.canAddCustomToken) }
     }
 
     fun addCustomToken() {

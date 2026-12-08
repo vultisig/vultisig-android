@@ -145,6 +145,13 @@ internal class SelectAssetViewModelTest {
 
             vm.selectChain(Chain.Ethereum)
             vm.state.value.canAddCustomToken.shouldBeTrue()
+
+            // Curated-only chains list tokens but have no lookup for a pasted contract or denom.
+            vm.selectChain(Chain.Dydx)
+            vm.state.value.canAddCustomToken.shouldBeFalse()
+
+            vm.selectChain(Chain.Cardano)
+            vm.state.value.canAddCustomToken.shouldBeFalse()
         }
 
     @Test
