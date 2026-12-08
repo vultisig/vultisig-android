@@ -13,9 +13,11 @@ import com.vultisig.wallet.data.repositories.CryptoConnectionTypeRepository
 import com.vultisig.wallet.data.repositories.DefaultDeFiChainsRepository
 import com.vultisig.wallet.data.repositories.LastOpenedVaultRepository
 import com.vultisig.wallet.data.repositories.RequestResultRepository
+import com.vultisig.wallet.data.repositories.TransactionHistoryRepository
 import com.vultisig.wallet.data.repositories.VaultDataStoreRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
 import com.vultisig.wallet.data.usecases.HasCircleAccountUseCase
+import com.vultisig.wallet.data.usecases.RefreshPendingTransactionsUseCase
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -44,8 +46,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * Covers the DeFi list being re-read when home comes back to the front: positions are managed a
- * screen deeper, and nothing else on the way back asks the list to look again.
+ * Covers home's lists being re-read when it comes back to the front — DeFi positions are managed a
+ * screen deeper, and a send or swap settles after the wallet balances were last read — and the
+ * wallet balances being re-read when one of the vault's transactions confirms.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class VaultAccountsViewModelTest {
@@ -61,6 +64,10 @@ internal class VaultAccountsViewModelTest {
     private lateinit var vaultDataStoreRepository: VaultDataStoreRepository
     private lateinit var requestResultRepository: RequestResultRepository
     private lateinit var hasCircleAccount: HasCircleAccountUseCase
+    private lateinit var transactionHistoryRepository: TransactionHistoryRepository
+    private lateinit var refreshPendingTransactions: RefreshPendingTransactionsUseCase
+
+    private val confirmedVaultIds = MutableSharedFlow<String>()
 
     private val connectionType = MutableStateFlow(CryptoConnectionType.Wallet)
 
@@ -76,7 +83,10 @@ internal class VaultAccountsViewModelTest {
         vaultDataStoreRepository = mockk(relaxed = true)
         requestResultRepository = mockk(relaxed = true)
         hasCircleAccount = mockk(relaxed = true)
+        transactionHistoryRepository = mockk(relaxed = true)
+        refreshPendingTransactions = mockk(relaxed = true)
 
+        every { transactionHistoryRepository.confirmedVaultIds } returns confirmedVaultIds
         every { lastOpenedVaultRepository.lastOpenedVaultId } returns flowOf(VAULT_ID)
         coEvery { vaultRepository.get(VAULT_ID) } returns VAULT
         every { cryptoConnectionTypeRepository.activeCryptoConnectionFlow } returns connectionType
@@ -119,6 +129,88 @@ internal class VaultAccountsViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 0) { accountsRepository.loadDeFiAddresses(VAULT_ID, true) }
+    }
+
+    @Test
+    fun `a confirmed transaction of the open vault re-reads the wallet balances`() = runTest {
+        viewModel()
+        runCurrent()
+
+        // Straight after the first load, inside the resume throttle: that load is the one that may
+        // have read the balance before the transaction was mined.
+        confirmedVaultIds.emit(VAULT_ID)
+        runCurrent()
+
+        verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+    }
+
+    @Test
+    fun `a confirmed transaction of another vault leaves the balances alone`() = runTest {
+        viewModel()
+        runCurrent()
+
+        confirmedVaultIds.emit(OTHER_VAULT_ID)
+        runCurrent()
+
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+    }
+
+    @Test
+    fun `returning to the wallet tab re-reads balances and re-checks pending transactions`() =
+        runTest {
+            connectionType.value = CryptoConnectionType.Wallet
+            val viewModel = viewModel()
+            runCurrent()
+
+            advanceTimeBy(THROTTLE_WINDOW + 1.seconds)
+            viewModel.onScreenResumed()
+            runCurrent()
+
+            verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+            coVerify(exactly = 1) { refreshPendingTransactions(VAULT_ID, any()) }
+        }
+
+    @Test
+    fun `returning to the wallet tab right after a load reuses it`() = runTest {
+        connectionType.value = CryptoConnectionType.Wallet
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.onScreenResumed()
+        runCurrent()
+
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 0) { refreshPendingTransactions(any(), any()) }
+    }
+
+    @Test
+    fun `a second wallet-tab resume within the window fetches nothing more`() = runTest {
+        connectionType.value = CryptoConnectionType.Wallet
+        val viewModel = viewModel()
+        runCurrent()
+
+        advanceTimeBy(THROTTLE_WINDOW + 1.seconds)
+        viewModel.onScreenResumed()
+        runCurrent()
+        viewModel.onScreenResumed()
+        runCurrent()
+
+        verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 1) { refreshPendingTransactions(VAULT_ID, any()) }
+    }
+
+    @Test
+    fun `returning to the DeFi tab leaves the wallet balances alone`() = runTest {
+        connectionType.value = CryptoConnectionType.Defi
+        val viewModel = viewModel()
+        runCurrent()
+
+        advanceTimeBy(THROTTLE_WINDOW + 1.seconds)
+        viewModel.onScreenResumed()
+        runCurrent()
+
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 0) { refreshPendingTransactions(any(), any()) }
     }
 
     @Test
@@ -373,6 +465,8 @@ internal class VaultAccountsViewModelTest {
             remoteNFTService = mockk(relaxed = true),
             pushNotificationManager = mockk(relaxed = true),
             snackbarFlow = mockk(relaxed = true),
+            transactionHistoryRepository = transactionHistoryRepository,
+            refreshPendingTransactions = refreshPendingTransactions,
             ioDispatcher = testDispatcher,
         )
 
@@ -380,7 +474,7 @@ internal class VaultAccountsViewModelTest {
         const val VAULT_ID = "vault-id"
         const val OTHER_VAULT_ID = "other-vault-id"
 
-        // Mirrors DEFI_REFRESH_THROTTLE, which is private to the ViewModel.
+        // Mirrors RESUME_REFRESH_THROTTLE, which is private to the ViewModel.
         val THROTTLE_WINDOW = 15.seconds
 
         val VAULT =

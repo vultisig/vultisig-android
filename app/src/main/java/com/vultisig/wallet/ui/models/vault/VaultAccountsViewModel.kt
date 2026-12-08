@@ -39,6 +39,7 @@ import com.vultisig.wallet.data.repositories.PromoBannerDismissalRepository
 import com.vultisig.wallet.data.repositories.ReferralCodeSettingsRepositoryContract
 import com.vultisig.wallet.data.repositories.RequestResultRepository
 import com.vultisig.wallet.data.repositories.TiersNFTRepository
+import com.vultisig.wallet.data.repositories.TransactionHistoryRepository
 import com.vultisig.wallet.data.repositories.VaultDataStoreRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
 import com.vultisig.wallet.data.repositories.vault.VaultMetadataRepo
@@ -47,6 +48,7 @@ import com.vultisig.wallet.data.usecases.EnableTokenUseCase
 import com.vultisig.wallet.data.usecases.HasCircleAccountUseCase
 import com.vultisig.wallet.data.usecases.IsGlobalBackupReminderRequiredUseCase
 import com.vultisig.wallet.data.usecases.NeverShowGlobalBackupReminderUseCase
+import com.vultisig.wallet.data.usecases.RefreshPendingTransactionsUseCase
 import com.vultisig.wallet.data.utils.safeLaunch
 import com.vultisig.wallet.ui.components.v2.snackbar.SnackbarType
 import com.vultisig.wallet.ui.models.mappers.AddressToUiModelMapper
@@ -198,6 +200,8 @@ constructor(
     private val remoteNFTService: TierRemoteNFTService,
     private val pushNotificationManager: PushNotificationManager,
     private val snackbarFlow: SnackbarFlow,
+    private val transactionHistoryRepository: TransactionHistoryRepository,
+    private val refreshPendingTransactions: RefreshPendingTransactionsUseCase,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -211,6 +215,7 @@ constructor(
     private var loadDeFiBalancesJob: Job? = null
     private var bannerJob: Job? = null
     private var deFiRefreshThrottleJob: Job? = null
+    private var walletRefreshThrottleJob: Job? = null
 
     // The tab a pull-to-refresh was started on, and the only load allowed to take the spinner back
     // down. On the DeFi tab the rows under the user's finger come from loadDeFiBalances, so the
@@ -219,6 +224,9 @@ constructor(
 
     // True while a network DeFi read is recent enough to stand in for a resume-triggered one.
     private var isDeFiRefreshThrottled = false
+
+    // True while a wallet balance load is recent enough to stand in for a resume-triggered one.
+    private var isWalletRefreshThrottled = false
 
     // Last merged snapshot per stream (wallet / DeFi), keyed in-memory so a chain that comes back
     // with a null balance mid-refetch can carry its previously-shown value forward (#4768). Reset
@@ -238,7 +246,25 @@ constructor(
         collectCryptoConnectionType()
         collectLastOpenedVault()
         collectBalanceDisplay()
+        collectConfirmedTransactions()
         showSwipeHintIfUnseen()
+    }
+
+    /**
+     * Re-reads the wallet balances when one of this vault's transactions confirms.
+     *
+     * On account-based chains the node answers with the pre-transaction balance until the block is
+     * mined, so the load Home ran when Done was tapped usually still shows it. Ignores the resume
+     * throttle on purpose: a load from a few seconds earlier is exactly the one that may have read
+     * the stale balance.
+     */
+    private fun collectConfirmedTransactions() {
+        viewModelScope.safeLaunch {
+            transactionHistoryRepository.confirmedVaultIds.collect { confirmedVaultId ->
+                val vaultId = vaultId
+                if (vaultId != null && vaultId == confirmedVaultId) loadAccounts(vaultId)
+            }
+        }
     }
 
     private fun collectBalanceDisplay() {
@@ -485,12 +511,17 @@ constructor(
     }
 
     /**
-     * Re-reads the promo banners and the DeFi list when home comes back to the front.
+     * Re-reads the promo banners and the list of the tab on screen when home comes back to the
+     * front.
      *
      * Positions are changed a screen deeper — a Kamino vault switched on under Manage Positions, a
-     * deposit signed — and nothing on the way back asks this list to look again, so it kept
-     * rendering the figures it had loaded before the change. The wallet tab has its own streaming
-     * load and is left alone.
+     * deposit signed — and nothing on the way back asks the DeFi list to look again, so it kept
+     * rendering the figures it had loaded before the change. The wallet tab is in the same spot
+     * after a send or swap: the load Home ran when Done was tapped usually read the balance before
+     * the transaction was mined, and a swap's destination is credited minutes later. So the wallet
+     * tab re-reads its balances and re-checks the vault's pending transactions once, and any of
+     * them that has since confirmed reloads the balances again through
+     * [collectConfirmedTransactions].
      *
      * Every return to home resumes, including ones that changed nothing (Receive, the vault list)
      * and ones that already asked for the list themselves ([openAddChainAccount] reloads once the
@@ -503,9 +534,17 @@ constructor(
         // screen deeper: a referral code entered through the referral banner itself, a chain
         // enabled. Re-read them here or the promo keeps asking for what the user just gave it.
         collectBannerVisibility(vaultId)
-        if (uiState.value.cryptoConnectionType != CryptoConnectionType.Defi) return
-        if (isDeFiRefreshThrottled) return
-        loadDeFiBalances(vaultId, isRefresh = true)
+        when (uiState.value.cryptoConnectionType) {
+            CryptoConnectionType.Defi -> {
+                if (isDeFiRefreshThrottled) return
+                loadDeFiBalances(vaultId, isRefresh = true)
+            }
+            CryptoConnectionType.Wallet -> {
+                if (isWalletRefreshThrottled) return
+                loadAccounts(vaultId)
+                viewModelScope.safeLaunch { refreshPendingTransactions(vaultId) }
+            }
+        }
     }
 
     fun send() {
@@ -703,6 +742,9 @@ constructor(
     }
 
     private fun loadAccounts(vaultId: String) {
+        // Every wallet load reads the network, so each one covers a resume that follows closely —
+        // including the one right after Home's first load.
+        throttleWalletRefresh()
         loadAccountsJob?.cancel()
         loadAccountsJob = viewModelScope.safeLaunch {
             combine(
@@ -922,8 +964,17 @@ constructor(
         deFiRefreshThrottleJob?.cancel()
         isDeFiRefreshThrottled = true
         deFiRefreshThrottleJob = viewModelScope.launch {
-            delay(DEFI_REFRESH_THROTTLE)
+            delay(RESUME_REFRESH_THROTTLE)
             isDeFiRefreshThrottled = false
+        }
+    }
+
+    private fun throttleWalletRefresh() {
+        walletRefreshThrottleJob?.cancel()
+        isWalletRefreshThrottled = true
+        walletRefreshThrottleJob = viewModelScope.launch {
+            delay(RESUME_REFRESH_THROTTLE)
+            isWalletRefreshThrottled = false
         }
     }
 
@@ -1124,8 +1175,8 @@ constructor(
         // of reordering on every chain arrival; matches the leading debounce iOS uses (#4337).
         private val BALANCE_RENDER_WINDOW = 250.milliseconds
 
-        // How recent a network DeFi read has to be for a resume to reuse it rather than fetch
-        // again; the interval iOS throttles its DeFi screen's on-appear refresh by.
-        private val DEFI_REFRESH_THROTTLE = 15.seconds
+        // How recent a network read of a tab's list has to be for a resume to reuse it rather
+        // than fetch again; the interval iOS throttles its DeFi screen's on-appear refresh by.
+        private val RESUME_REFRESH_THROTTLE = 15.seconds
     }
 }
