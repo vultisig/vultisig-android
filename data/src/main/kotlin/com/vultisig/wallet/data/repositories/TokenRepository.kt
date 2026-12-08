@@ -261,13 +261,13 @@ constructor(
         val vaultContracts = vault.coins.filter { it.chain == chain }.map { it.contractAddress }.toSet()
         val discovered =
             when (chain) {
-                // TON coin ids include the contract spelling, so the finder is given the vault's
-                // saved spellings and turned-off ids: a held jetton comes back under the id it was
-                // saved or turned off with, never as a second coin or a re-enabled one.
+                // TON coin ids include the ticker and contract spelling, so the finder is given the
+                // vault's saved coins and turned-off ids: a held jetton comes back under the id it
+                // was saved or turned off with, never as a second, renamed or re-enabled coin.
                 Chain.Ton ->
                     tonJettonFinder.find(
                         address = address,
-                        knownContracts = vaultContracts,
+                        savedCoins = vault.coins.filter { it.chain == Chain.Ton },
                         disabledCoinIds = vaultDao.loadDisabledCoinIds(vault.id).toSet(),
                     )
                 Chain.ThorChain -> getTokensWithBalance(chain, address, vaultContracts)

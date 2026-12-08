@@ -51,11 +51,12 @@ interface TonJettonFinder {
 
     /**
      * @param address the vault's TON address.
-     * @param knownContracts the contract addresses of the TON tokens the vault already holds, as
-     *   they were saved. A TON address has several spellings (`EQ…`, `UQ…`, raw `0:hex`), and a
-     *   jetton added by hand keeps the one that was pasted. A discovered jetton the vault already
-     *   holds is returned with the saved spelling, so its `Coin.id` matches the saved coin instead
-     *   of adding the same jetton a second time.
+     * @param savedCoins the TON coins the vault already holds, as they were saved. A TON address
+     *   has several spellings (`EQ…`, `UQ…`, raw `0:hex`), and a jetton added by hand keeps the one
+     *   that was pasted and the ticker it was given. A discovered jetton the vault already holds is
+     *   returned with the saved ticker and spelling, so its `Coin.id` matches the saved coin: the
+     *   refresh worker neither adds the jetton a second time nor swaps the saved coin for a
+     *   renamed one.
      * @param disabledCoinIds the ids of the vault's turned-off coins. A held jetton that matches a
      *   turned-off TON coin by master is returned under exactly that coin's id (its saved ticker and
      *   spelling), so the refresh worker, which skips turned-off ids by exact match, keeps it off
@@ -63,7 +64,7 @@ interface TonJettonFinder {
      */
     suspend fun find(
         address: String,
-        knownContracts: Set<String> = emptySet(),
+        savedCoins: Collection<Coin> = emptyList(),
         disabledCoinIds: Set<String> = emptySet(),
     ): List<Coin>
 }
@@ -106,7 +107,7 @@ internal constructor(
 
     override suspend fun find(
         address: String,
-        knownContracts: Set<String>,
+        savedCoins: Collection<Coin>,
         disabledCoinIds: Set<String>,
     ): List<Coin> {
         val owner =
@@ -145,8 +146,11 @@ internal constructor(
         // The metadata keys are raw addresses; their case is not guaranteed to match the
         // `jetton` field's, so both are looked up lower-cased.
         val metadata = listing.metadata.mapKeys { it.key.lowercase() }
-        val savedSpelling =
-            knownContracts.filter { it.isNotBlank() }.associateBy { toBounceable(it) ?: it }
+        val saved =
+            savedCoins
+                .filter { it.chain == Chain.Ton && it.contractAddress.isNotBlank() }
+                .map { SavedTonToken(ticker = it.ticker, contractAddress = it.contractAddress) }
+                .associateBy { toBounceable(it.contractAddress) ?: it.contractAddress }
         val disabled =
             disabledCoinIds
                 .mapNotNull(::parseTonCoinId)
@@ -163,17 +167,13 @@ internal constructor(
                         newCoin(master = jetton.master, entry = entry, info = info)
                     }
                     ?: return@mapNotNull null
-            val saved = savedSpelling[jetton.master]
-            val turnedOff = disabled[jetton.master]
-            when {
-                saved != null ->
-                    if (saved == coin.contractAddress) coin else coin.copy(contractAddress = saved)
-                turnedOff != null ->
-                    coin.copy(
-                        ticker = turnedOff.ticker,
-                        contractAddress = turnedOff.contractAddress,
-                    )
-                else -> coin
+            // A held or turned-off jetton keeps the identity it was stored under, so the refresh
+            // worker matches it by id rather than deleting the stored coin to add a renamed one.
+            val stored = saved[jetton.master] ?: disabled[jetton.master]
+            if (stored == null) {
+                coin
+            } else {
+                coin.copy(ticker = stored.ticker, contractAddress = stored.contractAddress)
             }
         }
     }
@@ -246,7 +246,7 @@ internal constructor(
             priceProviderID = "",
             // TON coin ids include the contract address, so a discovered jetton is stored in the
             // bounceable `EQ…` spelling the curated list uses (unless the vault already holds it
-            // in another spelling; see `knownContracts`).
+            // in another spelling; see `savedCoins`).
             contractAddress = master,
             isNativeToken = false,
         )

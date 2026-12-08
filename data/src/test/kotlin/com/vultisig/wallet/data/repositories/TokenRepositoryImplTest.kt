@@ -300,7 +300,7 @@ internal class TokenRepositoryImplTest {
     @Test
     fun `getTokensWithBalance for Ton delegates to the jetton finder`() = runTest {
         val tonJettonFinder: TonJettonFinder = mockk()
-        coEvery { tonJettonFinder.find(TON_ADDRESS, emptySet(), emptySet()) } returns
+        coEvery { tonJettonFinder.find(TON_ADDRESS, emptyList(), emptySet()) } returns
             listOf(Coins.Ton.NOT)
 
         val coins =
@@ -350,7 +350,12 @@ internal class TokenRepositoryImplTest {
             coVerify {
                 tonJettonFinder.find(
                     address = TON_ADDRESS,
-                    knownContracts = setOf("", Coins.Ton.USDT.contractAddress, savedJetton),
+                    savedCoins =
+                        listOf(
+                            Coins.Ton.TON,
+                            Coins.Ton.USDT,
+                            Coins.Ton.USDT.copy(ticker = "GTA", contractAddress = savedJetton),
+                        ),
                     disabledCoinIds = setOf(turnedOff, "DAI-Ethereum"),
                 )
             }

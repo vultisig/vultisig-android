@@ -6,6 +6,7 @@ import com.vultisig.wallet.data.api.chains.ton.JettonWalletsJson
 import com.vultisig.wallet.data.api.chains.ton.TonApi
 import com.vultisig.wallet.data.api.chains.ton.TonRegistryJettonJson
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.utils.NetworkException
 import io.mockk.coEvery
@@ -305,11 +306,47 @@ class TonJettonFinderTest {
         val savedGta = nonBounceable(GTA)
         val savedUsdt = USDT_RAW.lowercase()
 
-        val coins = finder.find(VAULT_ADDRESS, knownContracts = setOf(savedGta, savedUsdt, ""))
+        val coins =
+            finder.find(
+                VAULT_ADDRESS,
+                savedCoins =
+                    listOf(savedCoin("GTA", savedGta), savedCoin("USDT", savedUsdt), Coins.Ton.TON),
+            )
 
         assertEquals(savedGta, coins.single { it.ticker == "GTA" }.contractAddress)
         assertEquals(savedUsdt, coins.single { it.ticker == "USDT" }.contractAddress)
         assertEquals(fakeBounceable(WAT_RAW), coins.single { it.ticker == "WAT" }.contractAddress)
+    }
+
+    // A ticker given on manual add can differ from the indexer's. Returning the indexer's would
+    // change the id, and the refresh worker would delete the saved coin to add a renamed one.
+    @Test
+    fun `a jetton the vault already holds keeps its saved ticker`() = runTest {
+        givenListing()
+        givenRegistry()
+        val saved = savedCoin("WATCOIN", WAT_RAW.lowercase())
+
+        val wat =
+            finder.find(VAULT_ADDRESS, savedCoins = listOf(saved)).single {
+                it.contractAddress == saved.contractAddress
+            }
+
+        assertEquals(saved.id, wat.id)
+        assertEquals("WATCOIN", wat.ticker)
+    }
+
+    @Test
+    fun `a saved coin of another chain names no jetton`() = runTest {
+        givenListing()
+        givenRegistry()
+
+        val coins =
+            finder.find(
+                VAULT_ADDRESS,
+                savedCoins = listOf(Coins.Ethereum.DAI.copy(ticker = "GTAX", contractAddress = GTA)),
+            )
+
+        assertEquals("GTA", coins.single { it.contractAddress == GTA }.ticker)
     }
 
     // The refresh worker skips a turned-off coin only when the refreshed id is the very same
@@ -351,7 +388,7 @@ class TonJettonFinderTest {
     }
 
     @Test
-    fun `the vault's saved spelling wins over a turned-off one`() = runTest {
+    fun `the vault's saved coin wins over a turned-off one`() = runTest {
         givenListing()
         givenRegistry()
         val saved = nonBounceable(GTA)
@@ -360,7 +397,7 @@ class TonJettonFinderTest {
             finder
                 .find(
                     VAULT_ADDRESS,
-                    knownContracts = setOf(saved),
+                    savedCoins = listOf(savedCoin("GTA", saved)),
                     disabledCoinIds = setOf("OLD-Ton-${GTA_RAW.lowercase()}"),
                 )
                 .single { it.contractAddress == saved }
@@ -460,6 +497,10 @@ class TonJettonFinderTest {
         fun fakeBounceable(address: String): String? = spell(address, tag = 0x11)
 
         fun nonBounceable(address: String): String = checkNotNull(spell(address, tag = 0x51))
+
+        /** A TON jetton as the vault stored it: the ticker and contract spelling it was saved with. */
+        fun savedCoin(ticker: String, contractAddress: String): Coin =
+            Coins.Ton.USDT.copy(ticker = ticker, contractAddress = contractAddress)
 
         private fun spell(address: String, tag: Int): String? {
             val body =
