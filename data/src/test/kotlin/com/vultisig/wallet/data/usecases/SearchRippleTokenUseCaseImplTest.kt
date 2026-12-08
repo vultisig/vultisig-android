@@ -30,6 +30,20 @@ internal class SearchRippleTokenUseCaseImplTest {
         assertEquals(BigDecimal("1.0"), result?.price)
     }
 
+    @Test
+    fun `Circle USDC resolves to its catalog entry`() = runTest {
+        coEvery { tokenPriceRepository.getPriceByPriceProviderId("usd-coin") } returns
+            BigDecimal("1.0")
+
+        val result = useCase("USDC.$USDC_ISSUER")
+
+        assertEquals("USDC", result?.coin?.ticker)
+        assertEquals("usdc", result?.coin?.logo)
+        assertEquals("usd-coin", result?.coin?.priceProviderID)
+        assertEquals("$USDC_HEX.$USDC_ISSUER", result?.coin?.contractAddress)
+        assertEquals(BigDecimal("1.0"), result?.price)
+    }
+
     // A currency with no outstanding supply is absent from the issuer's obligations while its
     // trust lines are live, so issuance is not a precondition for adding one.
     @Test
@@ -66,5 +80,7 @@ internal class SearchRippleTokenUseCaseImplTest {
         const val ISSUER = "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B"
         const val RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"
         const val RLUSD_HEX = "524C555344000000000000000000000000000000"
+        const val USDC_ISSUER = "rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE"
+        const val USDC_HEX = "5553444300000000000000000000000000000000"
     }
 }
