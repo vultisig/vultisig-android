@@ -44,6 +44,12 @@ internal data class TonSpecificTransactionInfoResponseAccountStateJson(
 data class JettonWalletsJson(
     @SerialName("jetton_wallets") val jettonWallets: List<JettonWalletJson> = emptyList(),
     @SerialName("address_book") val addressBook: Map<String, AddressEntryJson> = emptyMap(),
+    /**
+     * toncenter's resolved token info, keyed by raw address. It holds an entry for each listed
+     * jetton wallet (no symbol or decimals) and one for each wallet's master, which carries the
+     * jetton's symbol, decimals and image. Look a jetton up by its master's address.
+     */
+    @SerialName("metadata") val metadata: Map<String, JettonMetadataJson> = emptyMap(),
 ) {
     /**
      * Find the jetton wallet whose master matches [master]. Matching compares both the raw `jetton`
@@ -117,6 +123,24 @@ data class JettonWalletJson(
     @SerialName("address") val address: String,
     @SerialName("jetton") val jetton: String,
     @SerialName("balance") val balance: String,
+    /** The account that owns this jetton wallet, in raw `0:HEX` form. */
+    @SerialName("owner") val owner: String? = null,
+)
+
+/**
+ * One entry of Tonkeeper's `ton-assets` jetton registry (`jettons.json`), the verified list iOS and
+ * the SDK gate jetton discovery on. Every field has a default so one malformed entry can't fail the
+ * whole list. Its `coingecko` field is deliberately not read: it holds web URLs, not CoinGecko ids.
+ */
+@Serializable
+data class TonRegistryJettonJson(
+    /** The jetton master, in lower-case raw `0:hex` form. */
+    @SerialName("address") val address: String? = null,
+    @SerialName("symbol") val symbol: String? = null,
+    @SerialName("name") val name: String? = null,
+    /** A number when present; missing for most entries. */
+    @SerialName("decimals") val decimals: JsonPrimitive? = null,
+    @SerialName("image") val image: String? = null,
 )
 
 @Serializable data class AddressEntryJson(@SerialName("user_friendly") val userFriendly: String)

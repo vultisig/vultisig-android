@@ -1,0 +1,184 @@
+{
+  "jetton_wallets": [
+    {
+      "address": "0:A8DC78B9574AC75953010271F7019F577765478AC30A33D9B055CE87D2976EE2",
+      "balance": "5000000000",
+      "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685",
+      "jetton": "0:404508F3BBC6674F3249317943AAB9DA67E087FE7AD5D976F32F6F25EBEA7CC4",
+      "last_transaction_lt": "116207864000026"
+    },
+    {
+      "address": "0:1FF5D260B87ED1AE3ABF8A221A6E13D981FC8656F5DB765E07B1B26B0ED3F6F7",
+      "balance": "233542800000000",
+      "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685",
+      "jetton": "0:84AB3DB1DFE51BFC43B8639EFDF0D368A8AC35B4FFED27A6FDCBE5F40B8BAFB3",
+      "last_transaction_lt": "119404452000005"
+    },
+    {
+      "address": "0:49DE191113278117AFE2A163F7A40C58807D55DBC421381BC02CEB9C57598093",
+      "balance": "1982150950000",
+      "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685",
+      "jetton": "0:B609442A309B9590EFE2A1713D32F5BD724341BB1A8507B5DC7BB060C059D66A",
+      "last_transaction_lt": "101734303000005"
+    },
+    {
+      "address": "0:962162FB51EF3CC8F5153AF96DCA25F2D75F658F1E4A59246B11BFBF697183F7",
+      "balance": "100000000000",
+      "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685",
+      "jetton": "0:55EAD180EB1BBFF5F4F6676B2A5FBF2BC3AE53B5ECBEF39278A6A15566D7B4A7",
+      "last_transaction_lt": "84994884000005"
+    },
+    {
+      "address": "0:000006ACA4ACC5AE154FCE8CE78E8E211FB89233966D3D01FF873DCB532E9107",
+      "balance": "100",
+      "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685",
+      "jetton": "0:B113A994B5024A16719F69139328EB759596C38A25F59028B146FECDC3621DFE",
+      "last_transaction_lt": "48269278000001"
+    }
+  ],
+  "address_book": {},
+  "metadata": {
+    "0:404508F3BBC6674F3249317943AAB9DA67E087FE7AD5D976F32F6F25EBEA7CC4": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_masters",
+          "name": "Grand Ton Ape",
+          "symbol": "GTA",
+          "image": "https://cdn.prod.blum.codes/01ff5d90-1c01-42b8-875d-7e68f37af1fe/d590a464-fdde-4ff1-9900-a2e8fae86927",
+          "extra": {
+            "decimals": "9"
+          }
+        }
+      ]
+    },
+    "0:A8DC78B9574AC75953010271F7019F577765478AC30A33D9B055CE87D2976EE2": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_wallets",
+          "extra": {
+            "balance": "5000000000",
+            "jetton": "0:404508F3BBC6674F3249317943AAB9DA67E087FE7AD5D976F32F6F25EBEA7CC4",
+            "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685"
+          }
+        }
+      ]
+    },
+    "0:84AB3DB1DFE51BFC43B8639EFDF0D368A8AC35B4FFED27A6FDCBE5F40B8BAFB3": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_masters",
+          "name": "WATCoin",
+          "symbol": "WAT",
+          "image": "https://games.cdn.gamee.io/wat/WATcoin.png",
+          "extra": {
+            "decimals": "9"
+          }
+        }
+      ]
+    },
+    "0:1FF5D260B87ED1AE3ABF8A221A6E13D981FC8656F5DB765E07B1B26B0ED3F6F7": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_wallets",
+          "extra": {
+            "balance": "233542800000000",
+            "jetton": "0:84AB3DB1DFE51BFC43B8639EFDF0D368A8AC35B4FFED27A6FDCBE5F40B8BAFB3",
+            "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685"
+          }
+        }
+      ]
+    },
+    "0:B609442A309B9590EFE2A1713D32F5BD724341BB1A8507B5DC7BB060C059D66A": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_masters",
+          "name": "GOATS",
+          "symbol": "GOATS",
+          "image": "https://goats-bot.s3.us-east-1.amazonaws.com/avatar/logo.png"
+        }
+      ]
+    },
+    "0:49DE191113278117AFE2A163F7A40C58807D55DBC421381BC02CEB9C57598093": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_wallets",
+          "extra": {
+            "balance": "1982150950000",
+            "jetton": "0:B609442A309B9590EFE2A1713D32F5BD724341BB1A8507B5DC7BB060C059D66A",
+            "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685"
+          }
+        }
+      ]
+    },
+    "0:55EAD180EB1BBFF5F4F6676B2A5FBF2BC3AE53B5ECBEF39278A6A15566D7B4A7": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_masters",
+          "name": "GRAM AIRDROP",
+          "symbol": "GRAM AT GRAMEVENT.ORG",
+          "image": "https://cache.tonapi.io/imgproxy/QfGdcG8txfGw734uCV1-SBzgSYppucacdLesesk-8Kw/rs:fill:200:200:1/g:no/aHR0cHM6Ly9jLnRvbmFwaS5pby9vbmNoYWluL2ltYWdlLzA6MjI0NjY0MTE3MDBlYjliZDg5YjQ4NWY4ZTdkZDY3OTRjZjhjZDMzZmUxZDg4NDgwZGYxMmZiZTg0ZTcxNTc4Yi9qZXR0b24.webp",
+          "extra": {
+            "decimals": "9"
+          }
+        }
+      ]
+    },
+    "0:962162FB51EF3CC8F5153AF96DCA25F2D75F658F1E4A59246B11BFBF697183F7": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_wallets",
+          "extra": {
+            "balance": "100000000000",
+            "jetton": "0:55EAD180EB1BBFF5F4F6676B2A5FBF2BC3AE53B5ECBEF39278A6A15566D7B4A7",
+            "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685"
+          }
+        }
+      ]
+    },
+    "0:B113A994B5024A16719F69139328EB759596C38A25F59028B146FECDC3621DFE": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_masters",
+          "name": "Tether USD",
+          "symbol": "USD₮",
+          "image": "https://tether.to/images/logoCircle.png",
+          "extra": {
+            "decimals": "6"
+          }
+        }
+      ]
+    },
+    "0:000006ACA4ACC5AE154FCE8CE78E8E211FB89233966D3D01FF873DCB532E9107": {
+      "is_indexed": true,
+      "token_info": [
+        {
+          "valid": true,
+          "type": "jetton_wallets",
+          "extra": {
+            "balance": "100",
+            "jetton": "0:B113A994B5024A16719F69139328EB759596C38A25F59028B146FECDC3621DFE",
+            "owner": "0:FA23C4EC38D7220168911CD89849F64CCE105346B6CAE235B512673752A8D685"
+          }
+        }
+      ]
+    }
+  }
+}

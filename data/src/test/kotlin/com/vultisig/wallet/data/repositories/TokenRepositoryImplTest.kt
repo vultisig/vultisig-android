@@ -16,6 +16,7 @@ import com.vultisig.wallet.data.usecases.CardanoTokenFinder
 import com.vultisig.wallet.data.usecases.CosmosBankCoinFinder
 import com.vultisig.wallet.data.usecases.EvmCoinFinder
 import com.vultisig.wallet.data.usecases.RippleTokenFinder
+import com.vultisig.wallet.data.usecases.TonJettonFinder
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -296,6 +297,57 @@ internal class TokenRepositoryImplTest {
     }
 
     @Test
+    fun `getTokensWithBalance for Ton delegates to the jetton finder`() = runTest {
+        val tonJettonFinder: TonJettonFinder = mockk()
+        coEvery { tonJettonFinder.find(TON_ADDRESS, emptySet()) } returns listOf(Coins.Ton.NOT)
+
+        val coins =
+            newRepository(tonJettonFinder = tonJettonFinder)
+                .getTokensWithBalance(Chain.Ton, TON_ADDRESS)
+
+        assertEquals(listOf(Coins.Ton.NOT), coins)
+    }
+
+    // A jetton added by hand keeps the spelling that was pasted, and TON coin ids include it. The
+    // finder gets the saved spellings so a held jetton comes back under the saved coin's id.
+    @Test
+    fun `getRefreshTokens for Ton passes the vault's saved TON contracts to the finder`() =
+        runTest {
+            val savedJetton = "UQBARQjzu8ZnTzJJMXlDqrnaZ-CH_nrV2XbzL28l6-p8xIf4"
+            val vault =
+                Vault(
+                    id = "vault-1",
+                    name = "Main",
+                    coins =
+                        listOf(
+                            Coins.Ton.TON,
+                            Coins.Ton.USDT,
+                            Coins.Ton.USDT.copy(ticker = "GTA", contractAddress = savedJetton),
+                            Coins.Ethereum.DAI,
+                        ),
+                )
+            val tonJettonFinder: TonJettonFinder = mockk()
+            coEvery { tonJettonFinder.find(TON_ADDRESS, any()) } returns listOf(Coins.Ton.USDT)
+            val addresses: ChainAccountAddressRepository = mockk()
+            coEvery { addresses.getAddress(Chain.Ton, vault) } returns (TON_ADDRESS to "pub")
+
+            val coins =
+                newRepository(tonJettonFinder = tonJettonFinder, chainAccountAddressRepository = addresses)
+                    .getRefreshTokens(Chain.Ton, vault)
+
+            coVerify {
+                tonJettonFinder.find(
+                    TON_ADDRESS,
+                    setOf("", Coins.Ton.USDT.contractAddress, savedJetton),
+                )
+            }
+            val usdt = coins.single()
+            assertEquals(Coins.Ton.USDT.contractAddress, usdt.contractAddress)
+            assertEquals(TON_ADDRESS, usdt.address)
+            assertEquals("pub", usdt.hexPublicKey)
+        }
+
+    @Test
     fun `getEVMTokenByContract returns null when the contract has no decimals`() = runTest {
         // A contract that implements symbol() but not decimals() answers `0x` for the second call.
         // Decoding that with BigInteger threw NumberFormatException out of the repository, and
@@ -348,6 +400,7 @@ internal class TokenRepositoryImplTest {
         cosmosBankCoinFinder: CosmosBankCoinFinder = mockk(relaxed = true),
         rippleTokenFinder: RippleTokenFinder = mockk(relaxed = true),
         cardanoTokenFinder: CardanoTokenFinder = mockk(relaxed = true),
+        tonJettonFinder: TonJettonFinder = mockk(relaxed = true),
         chainAccountAddressRepository: ChainAccountAddressRepository = mockk(relaxed = true),
         evmApiFactory: EvmApiFactory = mockk(relaxed = true),
     ): TokenRepositoryImpl =
@@ -359,6 +412,7 @@ internal class TokenRepositoryImplTest {
             cosmosBankCoinFinder = cosmosBankCoinFinder,
             rippleTokenFinder = rippleTokenFinder,
             cardanoTokenFinder = cardanoTokenFinder,
+            tonJettonFinder = tonJettonFinder,
         )
 
     private companion object {
@@ -375,5 +429,6 @@ internal class TokenRepositoryImplTest {
         const val TERRA_CLASSIC_ADDRESS = "terra1classic"
         const val COSMOS_ADDRESS = "cosmos1abc"
         const val RIPPLE_ADDRESS = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh"
+        const val TON_ADDRESS = "UQD6I8TsONciAWiRHNiYSfZMzhBTRrbK4jW1Emc3UqjWhWuB"
     }
 }

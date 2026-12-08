@@ -65,6 +65,17 @@ interface TonApi {
     suspend fun getJettonWallet(address: String, contract: String): JettonWalletsJson
 
     /**
+     * Every jetton wallet [ownerAddress] holds a non-zero balance in, with the `metadata` of their
+     * masters. Pages through toncenter `v3/jetton/wallets` 100 rows at a time until a page comes
+     * back short, reading at most 20 pages (the same cap as iOS and the SDK), and merges the pages
+     * into one response.
+     */
+    suspend fun getJettonWalletsByOwner(ownerAddress: String): JettonWalletsJson
+
+    /** Tonkeeper's verified jetton registry (`ton-assets` `jettons.json`). */
+    suspend fun getJettonRegistry(): List<TonRegistryJettonJson>
+
+    /**
      * Resolve the jetton master address for a given jetton wallet contract. Returns `null` when the
      * wallet is unknown to the indexer. Used to map a dApp transfer's destination wallet back to a
      * vault token.
@@ -174,6 +185,37 @@ internal class TonApiImpl @Inject constructor(private val http: HttpClient) : To
                 parameter("jetton_address", contract)
             }
             .bodyOrThrow<JettonWalletsJson>()
+
+    override suspend fun getJettonWalletsByOwner(ownerAddress: String): JettonWalletsJson {
+        val wallets = mutableListOf<JettonWalletJson>()
+        val addressBook = mutableMapOf<String, AddressEntryJson>()
+        val metadata = mutableMapOf<String, JettonMetadataJson>()
+        for (page in 0 until JETTON_WALLETS_MAX_PAGES) {
+            val response =
+                http
+                    .get("$BASE_URL/v3/jetton/wallets") {
+                        parameter("owner_address", ownerAddress)
+                        parameter("exclude_zero_balance", true)
+                        parameter("limit", JETTON_WALLETS_PAGE_LIMIT)
+                        parameter("offset", page * JETTON_WALLETS_PAGE_LIMIT)
+                    }
+                    .bodyOrThrow<JettonWalletsJson>()
+            wallets += response.jettonWallets
+            addressBook += response.addressBook
+            metadata += response.metadata
+            if (response.jettonWallets.size < JETTON_WALLETS_PAGE_LIMIT) break
+        }
+        return JettonWalletsJson(
+            jettonWallets = wallets,
+            addressBook = addressBook,
+            metadata = metadata,
+        )
+    }
+
+    override suspend fun getJettonRegistry(): List<TonRegistryJettonJson> =
+        // GitHub serves this file as text/plain. The shared client decodes JSON for any content
+        // type (HttpClientConfigurator), so the usual typed read works.
+        http.get(JETTON_REGISTRY_URL).bodyOrThrow<List<TonRegistryJettonJson>>()
 
     override suspend fun getJettonMasterAddress(jettonWalletAddress: String): String? =
         http
@@ -334,6 +376,10 @@ internal class TonApiImpl @Inject constructor(private val http: HttpClient) : To
         // Bounds the settlement-scan pages (newest-first) so the genuine refund/fill transfer is
         // resolved deterministically rather than depending on toncenter's default page size.
         const val SETTLEMENT_PAGE_LIMIT = 100
+        const val JETTON_WALLETS_PAGE_LIMIT = 100
+        const val JETTON_WALLETS_MAX_PAGES = 20
+        const val JETTON_REGISTRY_URL =
+            "https://raw.githubusercontent.com/tonkeeper/ton-assets/main/jettons.json"
     }
 }
 

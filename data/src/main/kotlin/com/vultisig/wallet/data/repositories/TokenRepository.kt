@@ -14,6 +14,7 @@ import com.vultisig.wallet.data.usecases.CardanoTokenFinder
 import com.vultisig.wallet.data.usecases.CosmosBankCoinFinder
 import com.vultisig.wallet.data.usecases.EvmCoinFinder
 import com.vultisig.wallet.data.usecases.RippleTokenFinder
+import com.vultisig.wallet.data.usecases.TonJettonFinder
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -29,6 +30,13 @@ interface TokenRepository {
 
     suspend fun getEVMTokenByContract(chainId: String, contractAddress: String): Coin?
 
+    /**
+     * The tokens [address] holds on [chain] that should be added to the vault.
+     *
+     * @param enabledDenoms the contract addresses of the vault's tokens on [chain]. THORChain keeps
+     *   only these denoms, apart from the curated auto-discovered ones. TON uses them to return a
+     *   jetton the vault already holds in the spelling it was saved with.
+     */
     suspend fun getTokensWithBalance(
         chain: Chain,
         address: String,
@@ -52,6 +60,7 @@ constructor(
     private val cosmosBankCoinFinder: CosmosBankCoinFinder,
     private val rippleTokenFinder: RippleTokenFinder,
     private val cardanoTokenFinder: CardanoTokenFinder,
+    private val tonJettonFinder: TonJettonFinder,
 ) : TokenRepository {
 
     override suspend fun getToken(tokenId: String): Coin? =
@@ -191,6 +200,7 @@ constructor(
             Chain.TerraClassic -> cosmosBankCoinFinder.find(chain, address)
             Chain.Ripple -> rippleTokenFinder.find(address)
             Chain.Cardano -> cardanoTokenFinder.find(address)
+            Chain.Ton -> tonJettonFinder.find(address, enabledDenoms)
             else -> {
                 if (chain.standard != TokenStandard.EVM) emptyList()
                 else evmCoinFinder.find(chain, address)
@@ -253,7 +263,7 @@ constructor(
     override suspend fun getRefreshTokens(chain: Chain, vault: Vault): List<Coin> {
         val (address, derivedPublicKey) = chainAccountAddressRepository.getAddress(chain, vault)
         val enabledDenoms =
-            if (chain == Chain.ThorChain)
+            if (chain == Chain.ThorChain || chain == Chain.Ton)
                 vault.coins.filter { it.chain == chain }.map { it.contractAddress }.toSet()
             else emptySet()
         return (getTokensWithBalance(chain, address, enabledDenoms) +
