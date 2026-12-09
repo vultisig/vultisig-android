@@ -536,6 +536,12 @@ private fun ParsedSuiTransaction.singleTransferOrNull(coin: Coin): SuiSignedTran
                 ) {
                     return null
                 }
+                if (
+                    targetCoin == SuiArgument.GasCoin &&
+                        !SuiHelper.isNativeSuiCoinType(withdrawal.coinType)
+                ) {
+                    return null
+                }
                 expectedCoinType = withdrawal.coinType
             } else {
                 if (prefix.size > 1) return null

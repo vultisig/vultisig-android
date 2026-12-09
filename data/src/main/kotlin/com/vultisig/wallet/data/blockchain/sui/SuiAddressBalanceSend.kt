@@ -144,7 +144,11 @@ internal class SuiAddressBalanceSendPreparer(
 
     private suspend fun estimateGasBudget(draft: SuiAddressBalanceTransfer): BigInteger =
         try {
-            safeGasBudget(suiApi.dryRunTransaction(encodeTx(draft)))
+            val dryRun = suiApi.dryRunTransaction(encodeTx(draft))
+            check(dryRun.effects.status.status.equals("success", ignoreCase = true)) {
+                "Simulation Error: ${dryRun.effects.status.error.ifEmpty { dryRun.effects.status.status }}"
+            }
+            safeGasBudget(dryRun)
         } catch (e: IOException) {
             Timber.w(e, "Sui address-balance dry run failed; using padded default gas budget")
             SUI_DEFAULT_GAS_BUDGET.increaseByPercent(FALLBACK_BUDGET_MARGIN_PERCENT)
