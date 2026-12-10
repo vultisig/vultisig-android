@@ -15,7 +15,11 @@ import com.vultisig.wallet.data.models.toEntity
 import com.vultisig.wallet.data.usecases.txstatus.TransactionResult
 import java.math.BigInteger
 import javax.inject.Inject
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import timber.log.Timber
 
@@ -26,6 +30,15 @@ interface TransactionHistoryRepository {
         txData: TransactionHistoryData,
         genericData: CommonTransactionHistoryData,
     )
+
+    /**
+     * Each row [updateTransactionStatus] moves to Confirmed, emitted once per row.
+     *
+     * Confirmation is the first point a balance re-read is reliable on account-based chains: until
+     * the block is mined the node still answers with the pre-transaction balance. Not replayed — a
+     * screen that starts collecting later reads balances on its own first load.
+     */
+    val confirmedTransactions: SharedFlow<ConfirmedTransaction>
 
     suspend fun updateTransactionStatus(chain: String, txHash: String, result: TransactionResult)
 
@@ -71,6 +84,13 @@ interface TransactionHistoryRepository {
     suspend fun incrementRetryCount(chain: String, txHash: String)
 }
 
+/**
+ * A transaction that just confirmed. [chain] and [address] name the sending account, whose balance
+ * the confirmation changed; either is null when the row doesn't record it (unknown chain id, legacy
+ * swap without a sending address).
+ */
+data class ConfirmedTransaction(val vaultId: String, val chain: Chain?, val address: String?)
+
 enum class TransactionHistoryType {
     OVERVIEW,
     SWAPS,
@@ -79,6 +99,14 @@ enum class TransactionHistoryType {
 
 class TransactionHistoryRepositoryImpl @Inject constructor(private val dao: TransactionHistoryDao) :
     TransactionHistoryRepository {
+
+    private val _confirmedTransactions =
+        MutableSharedFlow<ConfirmedTransaction>(
+            extraBufferCapacity = CONFIRMED_BUFFER,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    override val confirmedTransactions: SharedFlow<ConfirmedTransaction> =
+        _confirmedTransactions.asSharedFlow()
 
     override suspend fun recordTransaction(
         vaultId: String,
@@ -95,8 +123,21 @@ class TransactionHistoryRepositoryImpl @Inject constructor(private val dao: Tran
         val id = buildTransactionHistoryId(chain, txHash)
         val now = System.currentTimeMillis()
         when (result) {
-            TransactionResult.Confirmed ->
-                dao.updateToConfirmed(id = id, confirmedAt = now, lastCheckedAt = now)
+            TransactionResult.Confirmed -> {
+                // The DAO skips terminal rows, so a repeat Confirmed write reports nothing.
+                val updated = dao.updateToConfirmed(id = id, confirmedAt = now, lastCheckedAt = now)
+                if (updated > 0) {
+                    dao.getById(id)?.let { row ->
+                        _confirmedTransactions.tryEmit(
+                            ConfirmedTransaction(
+                                vaultId = row.vaultId,
+                                chain = Chain.fromRawOrNull(row.chain),
+                                address = row.payload.fromAddressOrNull?.ifEmpty { null },
+                            )
+                        )
+                    }
+                }
+            }
             is TransactionResult.Failed ->
                 dao.updateToFailed(id = id, failureReason = result.reason, lastCheckedAt = now)
             is TransactionResult.Refunded ->
@@ -169,6 +210,12 @@ class TransactionHistoryRepositoryImpl @Inject constructor(private val dao: Tran
         val id = buildTransactionHistoryId(chain, txHash)
         val now = System.currentTimeMillis()
         dao.incrementRetryCount(id = id, lastCheckedAt = now)
+    }
+
+    private companion object {
+        // tryEmit must never hold up a status writer. Collectors only re-read balances, and one
+        // that falls this far behind is already reloading for the rows it did receive.
+        const val CONFIRMED_BUFFER = 16
     }
 }
 
