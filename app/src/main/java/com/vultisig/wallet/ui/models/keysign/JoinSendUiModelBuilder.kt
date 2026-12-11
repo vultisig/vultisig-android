@@ -390,6 +390,7 @@ constructor(
                 isUniversalRouterSwap = decodedExtras.isUniversalRouterSwap,
                 tonMessages = tonMessages,
                 isUnverifiedCosmosSign = isCosmosSignDoc && cosmosSignedTransfer == null,
+                isUnverifiedSuiSign = isSuiSignData && suiSignedTransfer == null,
                 cosmosTransfers =
                     if (isCosmosSignDoc && cosmosSignedTransfer == null) {
                         val review =

@@ -67,6 +67,7 @@ internal class JoinSendSuiSignedTransferTest {
         result.transaction.dstAddress shouldBe RECIPIENT
         result.transaction.tokenValue.value shouldBe BigInteger("1000000000")
         result.transaction.gasFee.value shouldBe BigInteger("3000000")
+        result.review.isUnverifiedSuiSign shouldBe false
     }
 
     @Test
@@ -76,7 +77,12 @@ internal class JoinSendSuiSignedTransferTest {
         result.transaction.dstAddress shouldBe ""
         result.transaction.tokenValue.value shouldBe BigInteger.ZERO
         result.transaction.gasFee.value shouldBe ESTIMATED_FEE
+        result.review.isUnverifiedSuiSign shouldBe true
+        result.review.requiresDappConsent shouldBe true
     }
+
+    private val JoinSendUiModelResult.review
+        get() = (result.transactionTypeUiModel as TransactionTypeUiModel.Send).tx
 
     private suspend fun build(
         unsignedTxMsg: String,

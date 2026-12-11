@@ -131,6 +131,12 @@ internal data class TransactionDetailsUiModel(
      */
     val isUnverifiedCosmosSign: Boolean = false,
     /**
+     * True on the co-signer side when the bytes of a Sui `signSui` PTB don't prove a single transfer
+     * of the payload's coin. The [dstAddress] and [token] amount are then placeholders and must not
+     * be shown as a send.
+     */
+    val isUnverifiedSuiSign: Boolean = false,
+    /**
      * What an [isUnverifiedCosmosSign] request moves, read from its signed messages: every
      * recipient, one total per coin and any transfer memo. Null when there is no such request.
      */
@@ -191,8 +197,8 @@ internal data class TransactionDetailsUiModel(
     /**
      * True when the payload has no native recipient / amount for the "right address" and "amount is
      * correct" consents to attest to: a dApp XRPL tx (an OfferCreate has no Destination and the
-     * native amount is 0), a Substrate dApp call that is not a Balances transfer, or a Cosmos
-     * `signDirect` / `signAmino` request with no readable transfer. Those get a single "reviewed
+     * native amount is 0), a Substrate dApp call that is not a Balances transfer, a Cosmos
+     * `signDirect` / `signAmino` request or a Sui PTB with no readable transfer. Those get a single "reviewed
      * the details" consent instead. A Substrate or Cosmos transfer keeps the two-checkbox flow
      * because its recipient and amount were read out of the signed content.
      */
@@ -200,7 +206,8 @@ internal data class TransactionDetailsUiModel(
         get() =
             signRipple != null ||
                 (signSubstrate != null && signSubstrate.transfer == null) ||
-                isUnverifiedCosmosSign
+                isUnverifiedCosmosSign ||
+                isUnverifiedSuiSign
 }
 
 /**
