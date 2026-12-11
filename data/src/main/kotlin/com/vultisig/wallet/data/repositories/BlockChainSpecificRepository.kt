@@ -35,6 +35,7 @@ import com.vultisig.wallet.data.blockchain.near.NearFees
 import com.vultisig.wallet.data.blockchain.near.NearRefusal
 import com.vultisig.wallet.data.blockchain.near.NearRefusalException
 import com.vultisig.wallet.data.blockchain.near.requireNear
+import com.vultisig.wallet.data.blockchain.sui.SuiAddressBalanceSendPreparer
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.SUI_DEFAULT_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.utxo.SpendableUtxos
 import com.vultisig.wallet.data.chains.helpers.CardanoHelper
@@ -78,6 +79,14 @@ data class BlockChainSpecificAndUtxo(
      * fee would otherwise leave this term unreserved and be refused for insufficient funds.
      */
     val l1Amount: BigInteger = BigInteger.ZERO,
+    /**
+     * Base64 Sui `TransactionData` bytes for a send that spends SIP-58 address balance, signed
+     * verbatim as `SignSui`; null when the send is built by WalletCore Pay/PaySui from coin
+     * objects.
+     */
+    val suiSignData: String? = null,
+    /** Transfer amount encoded inside [suiSignData], so native MAX stages the exact signed amount. */
+    val suiSignedAmount: BigInteger? = null,
 )
 
 interface BlockChainSpecificRepository {
@@ -609,6 +618,38 @@ constructor(
                     val payloadSelectionBudget = maxOf(SUI_DEFAULT_GAS_BUDGET, suiFees.limit)
                     val loadedCoins = coinsDeferred.await()
                     val amount = tokenAmountValue ?: BigInteger.ZERO
+                    if (amount > BigInteger.ZERO) {
+                        val shortfall =
+                            SuiHelper.coinShortfall(
+                                coins = loadedCoins,
+                                isNativeToken = token.isNativeToken,
+                                contractAddress = token.contractAddress,
+                                amount = amount,
+                                gasBudget = payloadSelectionBudget,
+                                ticker = token.ticker,
+                            )
+                        if (shortfall != null) {
+                            val recipient = dstAddress?.takeIf { it.isNotBlank() } ?: throw shortfall
+                            val send =
+                                SuiAddressBalanceSendPreparer(suiApi)
+                                    .prepare(
+                                        coin = token,
+                                        recipient = recipient,
+                                        amount = amount,
+                                        coins = loadedCoins,
+                                        isMax = isMaxAmountEnabled,
+                                    ) ?: throw shortfall
+                            return@coroutineScope BlockChainSpecificAndUtxo(
+                                BlockChainSpecific.Sui(
+                                    referenceGasPrice = send.referenceGasPrice,
+                                    gasBudget = send.gasBudget,
+                                    coins = emptyList(),
+                                ),
+                                suiSignData = send.transactionBytes,
+                                suiSignedAmount = send.amount,
+                            )
+                        }
+                    }
                     // Fee fallback must not publish a positive send these objects cannot pay.
                     if (amount > BigInteger.ZERO) {
                         SuiHelper.requireSpendableCoins(

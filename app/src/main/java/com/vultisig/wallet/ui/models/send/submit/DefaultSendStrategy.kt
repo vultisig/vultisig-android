@@ -337,17 +337,43 @@ internal class DefaultSendStrategy(
                     val signedGasFee =
                         cardanoFit?.refitFee?.let { gasFee.copy(value = it) } ?: gasFee
 
+                    // For a SIP-58 Sui send, `specific` just built and simulated the exact PTB
+                    // bytes (`specific.suiSignData`) that Blockaid scans and every device signs.
+                    // Align the initiator's fee ceiling, affordability checks, and native MAX
+                    // amount to those bytes instead of the earlier form estimate.
+                    val suiSignData = specific.suiSignData
+                    val suiSpecific = specific.blockChainSpecific as? BlockChainSpecific.Sui
+                    val effectiveGasFee =
+                        if (suiSignData != null && suiSpecific != null) {
+                            gasFee.copy(value = suiSpecific.gasBudget)
+                        } else {
+                            signedGasFee
+                        }
+                    val effectiveSpendableGasFee =
+                        if (suiSignData != null && suiSpecific != null) {
+                            spendableGasFee.copy(value = suiSpecific.gasBudget)
+                        } else {
+                            spendableGasFee
+                        }
+                    val suiSignedMaxAmount =
+                        if (isMaxAmount && selectedToken.isNativeToken && suiSignData != null) {
+                            specific.suiSignedAmount
+                        } else {
+                            null
+                        }
+
                     // getSpecific() re-prices EVM gas against the live base fee, so the amount
                     // sized against the earlier estimate can no longer fit under the bond that is
                     // about to be signed. Re-fit it here, against the specific itself.
                     val refittedAmountInt =
-                        refitToSignedEvmFee(
-                            amount = cardanoFittedAmountInt,
-                            account = selectedAccount,
-                            balance = selectedTokenValue.value,
-                            specific = specific,
-                            isMaxAmount = isMaxAmount,
-                        )
+                        suiSignedMaxAmount
+                            ?: refitToSignedEvmFee(
+                                amount = cardanoFittedAmountInt,
+                                account = selectedAccount,
+                                balance = selectedTokenValue.value,
+                                specific = specific,
+                                isMaxAmount = isMaxAmount,
+                            )
                     // The fields are only rewritten once every validation below has passed — see
                     // the showAdjustedAmount call before Verify.
                     val isAmountAdjusted = refittedAmountInt < enteredAmountInt
@@ -383,11 +409,14 @@ internal class DefaultSendStrategy(
                                     ?.movePointRight(selectedToken.decimal)
                                     ?.toBigInteger() ?: BigInteger.ZERO
                             } else {
-                                getAvailableTokenBalance(selectedAccount, spendableGasFee.value)
+                                getAvailableTokenBalance(
+                                        selectedAccount,
+                                        effectiveSpendableGasFee.value,
+                                    )
                                     ?.value ?: BigInteger.ZERO
                             }
 
-                        if (tokenAmountInt > availableTokenBalance) {
+                        if (stagedAmountInt > availableTokenBalance) {
                             val errorRes =
                                 if (defiType == DeFiNavActions.UNFREEZE_TRX) {
                                     R.string.send_error_insufficient_frozen_balance
@@ -515,7 +544,7 @@ internal class DefaultSendStrategy(
                                             CardanoHelper.MIN_LOVELACE_ON_TOKEN_OUTPUT
                                         )
                                 } else {
-                                    spendableGasFee.value
+                                    effectiveSpendableGasFee.value
                                 }
                             if (nativeTokenValue < requiredNativeValue) {
                                 throw InvalidTransactionDataException(
@@ -573,7 +602,7 @@ internal class DefaultSendStrategy(
                                 gasFee =
                                     selectGasFeeForFeeEstimation(
                                         chain = chain,
-                                        gasFee = signedGasFee,
+                                        gasFee = effectiveGasFee,
                                         planFee = btcPlan?.fee ?: planFee.value,
                                         evmGasSettings = evmGasSettings,
                                     ),
@@ -601,10 +630,11 @@ internal class DefaultSendStrategy(
                                     value = fiatAmount ?: BigDecimal.ZERO,
                                     currency = appCurrency.value.ticker,
                                 ),
-                            gasFee = signedGasFee,
+                            gasFee = effectiveGasFee,
                             blockChainSpecific = specific.blockChainSpecific,
                             utxos = specific.utxos,
                             memo = memo,
+                            signSui = specific.suiSignData,
                             estimatedFee = totalGasAndFee.formattedFiatValue,
                             totalGas = totalGasAndFee.formattedTokenValue,
                         )
