@@ -12,11 +12,9 @@ import com.vultisig.wallet.data.models.Chain
  * semantics ([isStakingSupported]).
  *
  * Values mirror iOS `CosmosStakingConfig.swift` (vultisig-ios PR #4432) and the agent app's
- * `COSMOS_CHAIN_CONFIG` table. The gas budgets are empirically-verified floors with headroom for
- * the heaviest single-msg path (MsgBeginRedelegate, which mutates BOTH src + dst validator records
- * and costs more gas than a single-validator delegate/undelegate). Phoenix-1 redelegate was
- * observed at 300_140 gas in mainnet tx 44A3CE6C...EAF31 (OoG against the prior 300_000 floor) so
- * the Terra floor was raised to 400_000 with proportional fee.
+ * `COSMOS_CHAIN_CONFIG` table. The shared gas budgets cover delegate, undelegate and claim.
+ * MsgBeginRedelegate mutates BOTH src + dst validator records and costs more, so it has its own
+ * [Entry.redelegateGasLimit] / [Entry.redelegateFeeAmount].
  */
 object CosmosStakingConfig {
 
@@ -37,6 +35,9 @@ object CosmosStakingConfig {
         val valoperHrp: String,
         val gasLimit: Long,
         val feeAmount: Long,
+        /** Gas for MsgBeginRedelegate only; heavier than the shared [gasLimit]. */
+        val redelegateGasLimit: Long,
+        val redelegateFeeAmount: Long,
         val unbondingDays: Int,
     )
 
@@ -53,6 +54,10 @@ object CosmosStakingConfig {
                     // x/staking write that MsgBeginRedelegate performs. Fee scaled 1:1.
                     gasLimit = 400_000L,
                     feeAmount = 10_000L,
+                    // 157 of 350 phoenix-1 redelegations used >400_000 (max 602_529). Same 0.025
+                    // uluna/gas.
+                    redelegateGasLimit = 800_000L,
+                    redelegateFeeAmount = 20_000L,
                     unbondingDays = 21,
                 ),
             Chain.TerraClassic to
@@ -68,6 +73,10 @@ object CosmosStakingConfig {
                     // 66.6667 uluna/gas` (rounded up by 1).
                     gasLimit = 2_000_000L,
                     feeAmount = 133_333_334L,
+                    // 30 of 50 recent columbus-5 redelegations used >2M (max 3_583_375); matches
+                    // the SDK's 4M. Fee unchanged: 33.3 uluna/gas, above the 28.325 minimum.
+                    redelegateGasLimit = 4_000_000L,
+                    redelegateFeeAmount = 133_333_334L,
                     unbondingDays = 21,
                 ),
             // Chain identity (chainId / denom / valoper / unbonding) mirrors iOS #4481; the gas
@@ -92,6 +101,8 @@ object CosmosStakingConfig {
                     gasLimit = 800_000L,
                     // qbtc-testnet min_tx_fee floor (min_gas_price is 0, so gas can't raise it).
                     feeAmount = 800L,
+                    redelegateGasLimit = 800_000L,
+                    redelegateFeeAmount = 800L,
                     unbondingDays = 21,
                 ),
         )
@@ -103,6 +114,8 @@ object CosmosStakingConfig {
     fun valoperHrpFor(chain: Chain): String = entryFor(chain).valoperHrp
 
     fun feeAmountFor(chain: Chain): Long = entryFor(chain).feeAmount
+
+    fun redelegateFeeAmountFor(chain: Chain): Long = entryFor(chain).redelegateFeeAmount
 
     fun unbondingDaysFor(chain: Chain): Int = entryFor(chain).unbondingDays
 }
