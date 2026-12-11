@@ -1,13 +1,19 @@
 package com.vultisig.wallet.ui.models.deposit.submit
 
+import com.vultisig.wallet.data.api.MayaChainApi
+import com.vultisig.wallet.data.api.ThorChainApi
 import com.vultisig.wallet.data.api.chains.ton.TonStakingApi
 import com.vultisig.wallet.data.blockchain.FeeServiceComposite
+import com.vultisig.wallet.data.models.hasPreGeneratedKey
 import com.vultisig.wallet.data.repositories.AccountsRepository
 import com.vultisig.wallet.data.repositories.ChainAccountAddressRepository
 import com.vultisig.wallet.data.repositories.TokenRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
+import com.vultisig.wallet.data.usecases.CheckMayaLpPairingUseCase
+import com.vultisig.wallet.data.usecases.CheckThorChainLpPairingUseCase
 import com.vultisig.wallet.data.usecases.DepositMemoAssetsValidatorUseCase
 import com.vultisig.wallet.data.usecases.GasFeeToEstimatedFeeUseCaseImpl
+import com.vultisig.wallet.data.usecases.MayaChainLpPreflightUseCase
 import com.vultisig.wallet.data.usecases.ThorChainLpPreflightUseCase
 import com.vultisig.wallet.data.usecases.ValidateMayaTransactionHeightUseCase
 import com.vultisig.wallet.ui.models.deposit.DepositFieldValidator
@@ -31,6 +37,11 @@ constructor(
     private val feeServiceComposite: FeeServiceComposite,
     private val gasFeeToEstimate: GasFeeToEstimatedFeeUseCaseImpl,
     private val thorChainLpPreflight: ThorChainLpPreflightUseCase,
+    private val mayaChainLpPreflight: MayaChainLpPreflightUseCase,
+    private val checkMayaLpPairing: CheckMayaLpPairingUseCase,
+    private val checkThorChainLpPairing: CheckThorChainLpPairingUseCase,
+    private val mayaChainApi: MayaChainApi,
+    private val thorChainApi: ThorChainApi,
     private val validateMayaTransactionHeight: ValidateMayaTransactionHeightUseCase,
     private val isAssetCharsValid: DepositMemoAssetsValidatorUseCase,
     private val fieldValidator: DepositFieldValidator,
@@ -187,12 +198,43 @@ constructor(
                         tokenAmountFieldState = fields.tokenAmountFieldState,
                         accountsRepository = accountsRepository,
                         thorChainLpPreflight = thorChainLpPreflight,
+                        mayaChainLpPreflight = mayaChainLpPreflight,
+                        checkMayaLpPairing = checkMayaLpPairing,
+                        checkThorChainLpPairing = checkThorChainLpPairing,
                         resolvePairedAddress = context.resolvePairedAddress,
+                        canHoldChain = { vaultId, chain ->
+                            vaultRepository.get(vaultId)?.hasPreGeneratedKey(chain) ?: true
+                        },
                         addressProvider = context.address,
+                        formFeeProvider = { context.state().gasFeeDecimal },
                         requireTokenAmount = context.requireTokenAmount,
                         blockChainSpecificRepository = context.blockChainSpecificRepository,
                         calculateGasFee = context.calculateGasFee,
                         getFeesFiatValue = context.getFeesFiatValue,
+                        thorChainApi = thorChainApi,
+                        vaultRepository = vaultRepository,
+                        feeServiceComposite = feeServiceComposite,
+                        tokenRepository = tokenRepository,
+                        gasFeeToEstimate = gasFeeToEstimate,
+                        getBitcoinTransactionPlan = context.getBitcoinTransactionPlan,
+                    ),
+                DepositOption.AddMayaLiquidity to
+                    AddMayaLiquidityStrategy(
+                        vaultIdProvider = context.vaultId,
+                        chainProvider = context.chain,
+                        tokenAmountFieldState = fields.tokenAmountFieldState,
+                        addressProvider = context.address,
+                        requireTokenAmount = context.requireTokenAmount,
+                        accountsRepository = accountsRepository,
+                        vaultRepository = vaultRepository,
+                        mayaChainApi = mayaChainApi,
+                        mayaChainLpPreflight = mayaChainLpPreflight,
+                        checkMayaLpPairing = checkMayaLpPairing,
+                        feeServiceComposite = feeServiceComposite,
+                        tokenRepository = tokenRepository,
+                        blockChainSpecificRepository = context.blockChainSpecificRepository,
+                        gasFeeToEstimate = gasFeeToEstimate,
+                        getBitcoinTransactionPlan = context.getBitcoinTransactionPlan,
                     ),
                 DepositOption.RemoveLiquidity to
                     RemoveLiquidityStrategy(
@@ -208,7 +250,6 @@ constructor(
                 DepositOption.SecuredAsset to
                     SecuredAssetStrategy(
                         vaultIdProvider = context.vaultId,
-                        chainProvider = context.chain,
                         thorAddressFieldState = fields.thorAddressFieldState,
                         tokenAmountFieldState = fields.tokenAmountFieldState,
                         selectedAccountProvider = context.selectedAccount,
