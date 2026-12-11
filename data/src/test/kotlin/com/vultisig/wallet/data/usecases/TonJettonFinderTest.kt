@@ -189,6 +189,18 @@ class TonJettonFinderTest {
             assertEquals(9, coins.single { it.ticker == "WAT" }.decimal)
         }
 
+    // An unindexed jetton can have 8 decimals on chain, so 9 would be a guess.
+    @Test
+    fun `a jetton with no metadata and no registry decimals is dropped`() = runTest {
+        givenListing(listing.copy(metadata = listing.metadata - GOATS_RAW))
+        givenRegistry()
+
+        val coins = finder.find(VAULT_ADDRESS)
+
+        assertTrue(coins.none { it.ticker == "GOATS" })
+        assertTrue(coins.any { it.ticker == "GTA" })
+    }
+
     @Test
     fun `a jetton whose published decimals can't be read is dropped rather than guessed`() =
         runTest {

@@ -35,9 +35,10 @@ import timber.log.Timber
  * A curated jetton comes back as its catalog entry unchanged, so it keeps its ticker, decimals,
  * logo and `priceProviderID`; the indexer calls USDT `USD₮`. Any other registry jetton takes its
  * ticker, decimals and logo from the indexer's metadata, then from the registry entry. Most
- * registry entries publish no decimals, so 9, TEP-64's default, applies only when neither source
- * publishes them; a value that is published but unreadable drops the jetton rather than show it at
- * a guessed scale.
+ * registry entries publish no decimals, so 9, TEP-64's default, applies only when valid indexer
+ * metadata omits them. With no valid metadata and no registry decimals (a jetton the indexer never
+ * indexed can have 8 on chain), or with a value that is published but unreadable, the jetton is
+ * dropped rather than shown at a guessed scale.
  *
  * The registry is fetched only when the vault holds a jetton outside the curated list, kept in
  * memory for an hour, and cached only after a successful fetch. When the fetch fails, the
@@ -230,8 +231,13 @@ internal constructor(
         val ticker = info?.symbol.nonBlank() ?: entry.symbol.nonBlank() ?: return null
         val rawDecimals = info?.extra?.decimals.decimalsText() ?: entry.decimals.decimalsText()
         val decimals =
-            if (rawDecimals == null) DEFAULT_JETTON_DECIMALS
-            else rawDecimals.toIntOrNull()?.takeIf { it in 0..MAX_JETTON_DECIMALS } ?: return null
+            when {
+                rawDecimals != null ->
+                    rawDecimals.toIntOrNull()?.takeIf { it in 0..MAX_JETTON_DECIMALS }
+                // Only metadata that was read can be said to omit the field.
+                info != null -> DEFAULT_JETTON_DECIMALS
+                else -> null
+            } ?: return null
         return Coin(
             chain = Chain.Ton,
             ticker = ticker,
