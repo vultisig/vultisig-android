@@ -528,6 +528,20 @@ private fun VerifySendDetails(
                         textAlign = TextAlign.Center,
                     )
                 }
+            } else if (tx.isUnverifiedSuiSign) {
+                // No amount could be read out of the signed PTB, so name the transaction instead
+                // of showing "0 SUI"; the Sui card below carries the signed content.
+                Text(
+                    text =
+                        stringResource(
+                            R.string.cosmos_sign_direct_transaction,
+                            tx.token.token.chain.displayName,
+                        ),
+                    style = Theme.brockmann.headings.title2,
+                    color = Theme.v2.colors.text.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else if (tx.isRippleTrustSet) {
 
                 Text(
@@ -570,7 +584,8 @@ private fun VerifySendDetails(
             tx.signRipple == null &&
                 tx.signSubstrate == null &&
                 !tx.isRippleTrustSet &&
-                !tx.isUnverifiedCosmosSign
+                !tx.isUnverifiedCosmosSign &&
+                !tx.isUnverifiedSuiSign
         if (inSheet && isPlainSend) {
             VerifyAccountCards(
                 fromName = tx.srcVaultName,

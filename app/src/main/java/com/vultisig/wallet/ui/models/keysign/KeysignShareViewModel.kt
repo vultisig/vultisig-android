@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import vultisig.keysign.v1.CustomMessagePayload
+import vultisig.keysign.v1.SignSui
 
 @HiltViewModel
 internal class KeysignShareViewModel
@@ -120,6 +121,7 @@ constructor(
                 vaultLocalPartyID = vault.localPartyID,
                 libType = vault.libType,
                 wasmExecuteContractPayload = null,
+                signSui = transaction.signSui?.let { SignSui(unsignedTxMsg = it) },
             )
     }
 
