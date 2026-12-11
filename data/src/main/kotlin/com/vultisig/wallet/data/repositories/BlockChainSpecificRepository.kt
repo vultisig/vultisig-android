@@ -299,6 +299,14 @@ constructor(
                 val utxos = cardanoApi.getUTXOs(token)
                 val ttl = cardanoApi.calculateDynamicTTL()
                 val flatFee = gasFee.value.toLong()
+                // An ADA Max with token-bearing inputs signs `toAmount` (already net of the change
+                // output's min-ADA) instead of sweeping. Clearing the flag on the wire keeps every
+                // co-signer on that body: the desktop/extension signer replaces `toAmount` with
+                // `sum(utxos) - byteFee` whenever the flag is set, and an Android co-signer
+                // without this fix would sweep the tokens to the recipient.
+                val sendMaxAmount =
+                    isMaxAmountEnabled &&
+                        !(token.isNativeToken && CardanoHelper.carriesNativeAssets(utxos))
                 // The initiator derives the size-based fee once and transmits it as byteFee;
                 // every co-signer then forces this exact value so the MPC sighash matches
                 // regardless of WalletCore version. Falls back to the flat fee when the
@@ -311,7 +319,7 @@ constructor(
                                 coin = token,
                                 toAmount = tokenAmountValue,
                                 toAddress = dstAddress,
-                                sendMaxAmount = isMaxAmountEnabled,
+                                sendMaxAmount = sendMaxAmount,
                                 ttl = ttl.toLong(),
                                 utxos = utxos,
                                 memo = memo,
@@ -329,7 +337,7 @@ constructor(
                     blockChainSpecific =
                         BlockChainSpecific.Cardano(
                             byteFee = byteFee,
-                            sendMaxAmount = isMaxAmountEnabled,
+                            sendMaxAmount = sendMaxAmount,
                             ttl = ttl,
                         ),
                     utxos = utxos,

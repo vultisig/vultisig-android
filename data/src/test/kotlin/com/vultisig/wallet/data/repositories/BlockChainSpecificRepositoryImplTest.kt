@@ -51,6 +51,7 @@ import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.TokenValue
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
+import com.vultisig.wallet.data.models.payload.CardanoTokenAsset
 import com.vultisig.wallet.data.models.payload.UtxoInfo
 import com.vultisig.wallet.data.utils.NetworkException
 import com.vultisig.wallet.data.utils.increaseByPercent
@@ -1581,6 +1582,87 @@ internal class BlockChainSpecificRepositoryImplTest {
         return result.blockChainSpecific as BlockChainSpecific.Ton
     }
 
+    @Test
+    fun `Cardano ADA max over token-bearing inputs clears sendMaxAmount on the wire`() = runTest {
+        val specific =
+            cardanoSpecific(
+                coin = cardanoCoin(),
+                utxos = listOf(ADA_ONLY_UTXO, TOKEN_BEARING_UTXO),
+                isMaxAmountEnabled = true,
+            )
+
+        assertFalse(specific.sendMaxAmount)
+    }
+
+    @Test
+    fun `Cardano ADA max over ADA-only inputs keeps sendMaxAmount`() = runTest {
+        val specific =
+            cardanoSpecific(
+                coin = cardanoCoin(),
+                utxos = listOf(ADA_ONLY_UTXO),
+                isMaxAmountEnabled = true,
+            )
+
+        assertTrue(specific.sendMaxAmount)
+    }
+
+    @Test
+    fun `Cardano native-token max keeps sendMaxAmount`() = runTest {
+        val specific =
+            cardanoSpecific(
+                coin =
+                    cardanoCoin()
+                        .copy(
+                            ticker = "SNEK",
+                            contractAddress = "$SNEK_POLICY_ID.$SNEK_ASSET_NAME_HEX",
+                            isNativeToken = false,
+                        ),
+                utxos = listOf(TOKEN_BEARING_UTXO),
+                isMaxAmountEnabled = true,
+            )
+
+        assertTrue(specific.sendMaxAmount)
+    }
+
+    // No destination, so the fee falls back to the flat estimate without a WalletCore plan.
+    private suspend fun cardanoSpecific(
+        coin: Coin,
+        utxos: List<UtxoInfo>,
+        isMaxAmountEnabled: Boolean,
+    ): BlockChainSpecific.Cardano {
+        val cardanoApi =
+            mockk<CardanoApi>(relaxed = true) {
+                coEvery { getUTXOs(any()) } returns utxos
+                coEvery { calculateDynamicTTL() } returns 190_000_000UL
+            }
+        val result =
+            repository(cardanoApi = cardanoApi)
+                .getSpecific(
+                    chain = Chain.Cardano,
+                    address = SOURCE_ADDRESS,
+                    token = coin,
+                    gasFee = TokenValue(BigInteger.valueOf(180_000), coin),
+                    isSwap = false,
+                    isMaxAmountEnabled = isMaxAmountEnabled,
+                    isDeposit = false,
+                    dstAddress = null,
+                )
+        return result.blockChainSpecific as BlockChainSpecific.Cardano
+    }
+
+    private fun cardanoCoin() =
+        Coin(
+            chain = Chain.Cardano,
+            ticker = "ADA",
+            logo = "",
+            address = SOURCE_ADDRESS,
+            decimal = 6,
+            hexPublicKey = "pub",
+            priceProviderID = "cardano",
+            contractAddress = "",
+            isNativeToken = true,
+        )
+
     private fun tonCoin() =
         Coin(
             chain = Chain.Ton,
@@ -1604,6 +1686,7 @@ internal class BlockChainSpecificRepositoryImplTest {
         zcashApi: ZcashApi = mockk<ZcashApi>(relaxed = true),
         solanaApi: SolanaApi = mockk<SolanaApi>(relaxed = true),
         tonApi: TonApi = mockk<TonApi>(relaxed = true),
+        cardanoApi: CardanoApi = mockk<CardanoApi>(relaxed = true),
         transactionHistoryRepository: TransactionHistoryRepository =
             mockk<TransactionHistoryRepository> {
                 coEvery { getUnconfirmedTxHashes(any(), any()) } returns emptySet()
@@ -1634,7 +1717,7 @@ internal class BlockChainSpecificRepositoryImplTest {
             tonApi = tonApi,
             rippleApi = mockk<RippleApi>(relaxed = true),
             tronApi = mockk<TronApi>(relaxed = true),
-            cardanoApi = mockk<CardanoApi>(relaxed = true),
+            cardanoApi = cardanoApi,
             tronFeeService = NoOpFeeService,
             feeServiceComposite =
                 FeeServiceComposite(
@@ -1754,6 +1837,23 @@ internal class BlockChainSpecificRepositoryImplTest {
         const val MEMO = "hi there"
         // "hi there" UTF-8 encoded — the payload the signed transaction carries.
         const val MEMO_CALL_DATA = "0x6869207468657265"
+        const val SNEK_POLICY_ID = "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f"
+        const val SNEK_ASSET_NAME_HEX = "534e454b"
+        val ADA_ONLY_UTXO = UtxoInfo(hash = "aa", amount = 8_000_000, index = 0u)
+        val TOKEN_BEARING_UTXO =
+            UtxoInfo(
+                hash = "bb",
+                amount = 2_000_000,
+                index = 1u,
+                cardanoTokens =
+                    listOf(
+                        CardanoTokenAsset(
+                            policyId = SNEK_POLICY_ID,
+                            assetNameHex = SNEK_ASSET_NAME_HEX,
+                            amount = BigInteger.valueOf(100),
+                        )
+                    ),
+            )
     }
 }
 

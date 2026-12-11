@@ -188,6 +188,12 @@ internal class VaultAccountsViewModelTest {
             remoteNFTService = remoteNFTService,
             pushNotificationManager = pushNotificationManager,
             snackbarFlow = snackbarFlow,
+            transactionHistoryRepository =
+                mockk(relaxed = true) {
+                    every { confirmedTransactions } returns MutableSharedFlow()
+                },
+            balanceRepository = mockk(relaxed = true),
+            refreshPendingTransactions = mockk(relaxed = true),
             ioDispatcher = testDispatcher,
         )
 
