@@ -1,6 +1,7 @@
 package com.vultisig.wallet.ui.models.deposit.submit
 
 import com.vultisig.wallet.data.api.MayaChainApi
+import com.vultisig.wallet.data.api.ThorChainApi
 import com.vultisig.wallet.data.api.chains.ton.TonStakingApi
 import com.vultisig.wallet.data.blockchain.FeeServiceComposite
 import com.vultisig.wallet.data.models.hasPreGeneratedKey
@@ -9,6 +10,7 @@ import com.vultisig.wallet.data.repositories.ChainAccountAddressRepository
 import com.vultisig.wallet.data.repositories.TokenRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
 import com.vultisig.wallet.data.usecases.CheckMayaLpPairingUseCase
+import com.vultisig.wallet.data.usecases.CheckThorChainLpPairingUseCase
 import com.vultisig.wallet.data.usecases.DepositMemoAssetsValidatorUseCase
 import com.vultisig.wallet.data.usecases.GasFeeToEstimatedFeeUseCaseImpl
 import com.vultisig.wallet.data.usecases.MayaChainLpPreflightUseCase
@@ -37,7 +39,9 @@ constructor(
     private val thorChainLpPreflight: ThorChainLpPreflightUseCase,
     private val mayaChainLpPreflight: MayaChainLpPreflightUseCase,
     private val checkMayaLpPairing: CheckMayaLpPairingUseCase,
+    private val checkThorChainLpPairing: CheckThorChainLpPairingUseCase,
     private val mayaChainApi: MayaChainApi,
+    private val thorChainApi: ThorChainApi,
     private val validateMayaTransactionHeight: ValidateMayaTransactionHeightUseCase,
     private val isAssetCharsValid: DepositMemoAssetsValidatorUseCase,
     private val fieldValidator: DepositFieldValidator,
@@ -196,15 +200,23 @@ constructor(
                         thorChainLpPreflight = thorChainLpPreflight,
                         mayaChainLpPreflight = mayaChainLpPreflight,
                         checkMayaLpPairing = checkMayaLpPairing,
+                        checkThorChainLpPairing = checkThorChainLpPairing,
                         resolvePairedAddress = context.resolvePairedAddress,
                         canHoldChain = { vaultId, chain ->
                             vaultRepository.get(vaultId)?.hasPreGeneratedKey(chain) ?: true
                         },
                         addressProvider = context.address,
+                        formFeeProvider = { context.state().gasFeeDecimal },
                         requireTokenAmount = context.requireTokenAmount,
                         blockChainSpecificRepository = context.blockChainSpecificRepository,
                         calculateGasFee = context.calculateGasFee,
                         getFeesFiatValue = context.getFeesFiatValue,
+                        thorChainApi = thorChainApi,
+                        vaultRepository = vaultRepository,
+                        feeServiceComposite = feeServiceComposite,
+                        tokenRepository = tokenRepository,
+                        gasFeeToEstimate = gasFeeToEstimate,
+                        getBitcoinTransactionPlan = context.getBitcoinTransactionPlan,
                     ),
                 DepositOption.AddMayaLiquidity to
                     AddMayaLiquidityStrategy(

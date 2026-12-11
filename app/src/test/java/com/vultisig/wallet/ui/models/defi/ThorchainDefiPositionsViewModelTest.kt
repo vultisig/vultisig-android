@@ -1812,8 +1812,10 @@ internal class ThorchainDefiPositionsViewModelTest {
 
     @Test
     fun `a failed rescan keeps the earlier pending cards with completion withdrawn`() = runTest {
+        coEvery { vaultRepository.get(VAULT_ID) } returns
+            VAULT.copy(coins = VAULT.coins + BTC_COIN + ETH_COIN)
         coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
-            listOf(pendingDeposit(BTC_POOL), pendingDeposit(ETH_POOL))
+            listOf(pendingDeposit(BTC_POOL, BTC_ADDRESS), pendingDeposit(ETH_POOL))
         val vm = createViewModel().also { it.setData(VAULT_ID) }
         vm.state.value.lp.pendingDeposits.map { it.canComplete } shouldBe listOf(true, true)
 
@@ -1850,6 +1852,110 @@ internal class ThorchainDefiPositionsViewModelTest {
         vm.state.value.lp.pendingDeposits.isEmpty() shouldBe true
         vm.state.value.lp.pendingDepositsLoaded shouldBe true
     }
+
+    @Test
+    fun `a RUNE-first pending card on a token pool cannot be completed`() = runTest {
+        coEvery { vaultRepository.get(VAULT_ID) } returns VAULT.copy(coins = VAULT.coins + ETH_COIN)
+        coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+            listOf(runeFirstPendingDeposit(USDC_POOL), runeFirstPendingDeposit(ETH_POOL))
+
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        vm.state.value.lp.pendingDeposits.map { it.poolId to it.canComplete } shouldBe
+            listOf(USDC_POOL to false, ETH_POOL to true)
+    }
+
+    @Test
+    fun `an asset-first pending card completes only from the recorded asset address`() = runTest {
+        coEvery { vaultRepository.get(VAULT_ID) } returns VAULT.copy(coins = VAULT.coins + ETH_COIN)
+        coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+            listOf(
+                pendingDeposit(ETH_POOL, assetAddress = "0xexternalwallet"),
+                pendingDeposit(USDC_POOL, assetAddress = ETH_ADDRESS.uppercase()),
+            )
+
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        vm.state.value.lp.pendingDeposits.map { it.poolId to it.canComplete } shouldBe
+            listOf(ETH_POOL to false, USDC_POOL to true)
+
+        vm.onClickCompletePendingLp(ETH_POOL)
+
+        coVerify(exactly = 0) { navigator.route(any()) }
+    }
+
+    @Test
+    fun `a pending card cannot be completed without the record's asset address`() = runTest {
+        coEvery { vaultRepository.get(VAULT_ID) } returns VAULT.copy(coins = VAULT.coins + ETH_COIN)
+        coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+            listOf(pendingDeposit(BTC_POOL, BTC_ADDRESS), pendingDeposit(ETH_POOL, null))
+
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        vm.state.value.lp.pendingDeposits.map { it.poolId to it.canComplete } shouldBe
+            listOf(BTC_POOL to false, ETH_POOL to false)
+    }
+
+    @Test
+    fun `an asset-first ZEC card completes only from the vault's Zcash address`() = runTest {
+        coEvery { vaultRepository.get(VAULT_ID) } returns VAULT.copy(coins = VAULT.coins + ZEC_COIN)
+        coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+            listOf(pendingDeposit(ZEC_POOL, assetAddress = "t1strangeraddress"))
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+        vm.state.value.lp.pendingDeposits.single().canComplete shouldBe false
+
+        coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+            listOf(pendingDeposit(ZEC_POOL, assetAddress = ZEC_ADDRESS))
+        vm.onScreenResumed()
+
+        vm.state.value.lp.pendingDeposits.single().canComplete shouldBe true
+    }
+
+    @Test
+    fun `a RUNE-first pending card paired with another asset address cannot be completed`() =
+        runTest {
+            coEvery { vaultRepository.get(VAULT_ID) } returns
+                VAULT.copy(coins = VAULT.coins + ETH_COIN)
+            coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+                listOf(runeFirstPendingDeposit(ETH_POOL).copy(assetAddress = "0xexternalwallet"))
+
+            val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+            vm.state.value.lp.pendingDeposits.single().canComplete shouldBe false
+        }
+
+    @Test
+    fun `completing a RUNE-first native pool opens the deposit on the asset chain`() = runTest {
+        coEvery { vaultRepository.get(VAULT_ID) } returns VAULT.copy(coins = VAULT.coins + ETH_COIN)
+        coEvery { getThorChainPendingLpDepositsUseCase(RUNE_ADDRESS) } returns
+            listOf(runeFirstPendingDeposit(ETH_POOL))
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        vm.onClickCompletePendingLp(ETH_POOL)
+
+        coVerify(exactly = 1) {
+            navigator.route(
+                Route.Deposit(
+                    vaultId = VAULT_ID,
+                    chainId = Chain.Ethereum.id,
+                    depositType = DeFiNavActions.ADD_LP.type,
+                    poolId = ETH_POOL,
+                )
+            )
+        }
+    }
+
+    /** A RUNE-first half-deposit: the pool's asset is the awaited side. */
+    private fun runeFirstPendingDeposit(pool: String) =
+        ThorChainPendingLpDeposit(
+            pool = pool,
+            pendingRune = BigInteger("100000000"),
+            pendingAsset = BigInteger.ZERO,
+            pendingTxId = null,
+            pairedAddress = ETH_ADDRESS,
+            assetAddress = ETH_ADDRESS,
+            blocksUntilAddedAlone = null,
+        )
 
     private fun churnReward(amount: BigInteger, date: Date = Date(0)) =
         BondChurnReward(churnHeight = 1L, date = date, amount = amount)
@@ -1901,14 +2007,15 @@ internal class ThorchainDefiPositionsViewModelTest {
             canWithdraw = canWithdraw,
         )
 
-    /** An asset-first half-deposit: RUNE is the awaited side, which this vault can always send. */
-    private fun pendingDeposit(pool: String) =
+    /** An asset-first half-deposit sent from [assetAddress]: RUNE is the awaited side. */
+    private fun pendingDeposit(pool: String, assetAddress: String? = ETH_ADDRESS) =
         ThorChainPendingLpDeposit(
             pool = pool,
             pendingRune = BigInteger.ZERO,
             pendingAsset = BigInteger("100000000"),
             pendingTxId = null,
             pairedAddress = RUNE_ADDRESS,
+            assetAddress = assetAddress,
             blocksUntilAddedAlone = null,
         )
 
@@ -1968,6 +2075,11 @@ internal class ThorchainDefiPositionsViewModelTest {
         val SEP_17_NOON_UTC = Date(1_789_646_400_000L)
         const val BTC_POOL = "BTC.BTC"
         const val ETH_POOL = "ETH.ETH"
+        const val ZEC_POOL = "ZEC.ZEC"
+        const val USDC_POOL = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+        const val ETH_ADDRESS = "0xethaddress"
+        const val BTC_ADDRESS = "bc1qbtcaddress"
+        const val ZEC_ADDRESS = "t1zcashaddress"
 
         val AppCurrencyUsd = com.vultisig.wallet.data.models.settings.AppCurrency.USD
 
@@ -1978,6 +2090,9 @@ internal class ThorchainDefiPositionsViewModelTest {
 
         val RUNE_COIN = Coins.ThorChain.RUNE.copy(address = RUNE_ADDRESS)
         val RUJI_COIN = Coins.ThorChain.RUJI.copy(address = RUJI_ADDRESS)
+        val ETH_COIN = Coins.Ethereum.ETH.copy(address = ETH_ADDRESS)
+        val BTC_COIN = Coins.Bitcoin.BTC.copy(address = BTC_ADDRESS)
+        val ZEC_COIN = Coins.Zcash.ZEC.copy(address = ZEC_ADDRESS)
 
         val VAULT =
             Vault(

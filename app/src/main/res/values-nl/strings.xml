@@ -406,6 +406,7 @@
     <string name="deposit_error_thorchain_chain_halted">Stortingen op %1$s zijn momenteel stilgelegd op THORChain. Probeer het later opnieuw.</string>
     <string name="deposit_error_thorchain_inbound_unavailable">Kon THORChain niet bereiken om de inkomende vault te verifiëren. Probeer het opnieuw.</string>
     <string name="deposit_error_pool_not_available">Pool %1$s is momenteel niet beschikbaar voor stortingen.</string>
+    <string name="deposit_error_lp_token_pool_asset_side">Het voltooien van een storting in %1$s wordt nog niet ondersteund: de tokenzijde van een pool kan hier niet worden verzonden.</string>
     <string name="deposit_error_pool_staged_unpaired">Pool %1$s staat op „staged” en accepteert alleen stortingen die gekoppeld zijn aan de andere kant. THORChain zou deze transactie terugbetalen.</string>
     <string name="deposit_error_maya_lp_paused_pool">Liquiditeit toevoegen is gepauzeerd voor %1$s. MayaChain zou deze transactie terugbetalen.</string>
     <string name="deposit_error_maya_lp_halted_chain">Liquiditeitsacties op %1$s zijn momenteel stilgelegd. MayaChain zou deze transactie terugbetalen.</string>
@@ -416,6 +417,8 @@
     <string name="deposit_error_maya_lp_single_sided_position">Je hebt al een positie met alleen CACAO in %1$s. MayaChain accepteert daarin alleen CACAO, dus deze storting zou worden terugbetaald.</string>
     <string name="deposit_error_maya_lp_address_mismatch">Je positie in %1$s is gekoppeld aan een ander adres. MayaChain zou deze storting terugbetalen.</string>
     <string name="deposit_error_maya_lp_unverified">Kon MayaChain niet bereiken om je positie te controleren. Probeer het opnieuw.</string>
+    <string name="deposit_error_thorchain_lp_address_mismatch">Je positie in %1$s is gekoppeld aan een ander adres. THORChain zou deze storting terugbetalen.</string>
+    <string name="deposit_error_thorchain_lp_unverified">Kon THORChain niet bereiken om je positie te controleren. Probeer het opnieuw.</string>
     <string name="deposit_form_screen_assets">Activa</string>
     <string name="deposit_form_screen_asset_selection">Activaselectie</string>
     <string name="deposit_form_screen_lpunits">LP-eenheden</string>
