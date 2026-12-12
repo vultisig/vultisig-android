@@ -144,6 +144,67 @@ internal class TonDeFiPositionsViewModelTest {
     }
 
     @Test
+    fun `a settled withdrawal is shown, unlocked and claimable via unstake`() = runTest {
+        coEvery { tonStakingApi.getNominatorPools(TON_ADDRESS) } returns
+            listOf(TonAccountStakingInfoJson(pool = POOL, amount = 0, readyWithdraw = 50_000_000_000L))
+        coEvery { tonStakingApi.getStakingPool(POOL) } returns
+            TonStakingPoolInfoJson(name = "Whales", apy = 5.0)
+
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        val data = (vm.state.value as TonDeFiUiState.Success).tonData
+        assertEquals("50 GRAM", data.stakedDisplay)
+        assertTrue(data.hasPosition)
+        assertFalse(data.isActionLocked)
+        vm.onUnstake()
+        coVerify(exactly = 1) {
+            navigator.route(
+                Route.TonUnstake(
+                    vaultId = VAULT_ID,
+                    poolAddress = POOL,
+                    stakedDisplay = "50 GRAM",
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `a requested withdrawal is not double counted`() = runTest {
+        coEvery { tonStakingApi.getNominatorPools(TON_ADDRESS) } returns
+            listOf(
+                TonAccountStakingInfoJson(
+                    pool = POOL,
+                    amount = 50_000_000_000L,
+                    pendingWithdraw = 50_000_000_000L,
+                )
+            )
+        coEvery { tonStakingApi.getStakingPool(POOL) } returns
+            TonStakingPoolInfoJson(name = "Whales", apy = 5.0)
+
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        val data = (vm.state.value as TonDeFiUiState.Success).tonData
+        assertEquals("50 GRAM", data.stakedDisplay)
+        assertTrue(data.isActionLocked)
+    }
+
+    @Test
+    fun `a tf pool withdrawal reported with zero amount keeps its stake and is locked`() = runTest {
+        coEvery { tonStakingApi.getNominatorPools(TON_ADDRESS) } returns
+            listOf(
+                TonAccountStakingInfoJson(pool = POOL, amount = 0, pendingWithdraw = 50_000_000_000L)
+            )
+        coEvery { tonStakingApi.getStakingPool(POOL) } returns
+            TonStakingPoolInfoJson(name = "tf", apy = 5.0)
+
+        val vm = createViewModel().also { it.setData(VAULT_ID) }
+
+        val data = (vm.state.value as TonDeFiUiState.Success).tonData
+        assertEquals("50 GRAM", data.stakedDisplay)
+        assertTrue(data.isActionLocked)
+    }
+
+    @Test
     fun `a locked position blocks the stake action too`() = runTest {
         coEvery { tonStakingApi.getNominatorPools(TON_ADDRESS) } returns
             listOf(

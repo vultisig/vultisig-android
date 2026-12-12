@@ -401,7 +401,7 @@ private fun TonStakingPositionCard(
             }
         }
 
-        if (!isLoading && data.isActionLocked) {
+        if (!isLoading && data.pendingWithdrawDisplay != null) {
             TonUnlockNotice(data = data)
         }
 
