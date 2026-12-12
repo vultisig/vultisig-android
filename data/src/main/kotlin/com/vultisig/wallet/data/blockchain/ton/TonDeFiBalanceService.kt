@@ -1,6 +1,6 @@
 package com.vultisig.wallet.data.blockchain.ton
 
-import com.vultisig.wallet.data.api.chains.ton.TonAccountStakingInfoJson
+import com.vultisig.wallet.data.api.chains.ton.stakedTotal
 import com.vultisig.wallet.data.api.chains.ton.TonStakingApi
 import com.vultisig.wallet.data.api.chains.ton.TonStakingPoolInfoJson
 import com.vultisig.wallet.data.blockchain.DeFiService
@@ -174,7 +174,4 @@ class TonDeFiBalanceService(
             Timber.e(e, "TonDeFiBalanceService: Failed to persist staked TON balance")
         }
     }
-
-    private fun TonAccountStakingInfoJson.stakedTotal(): BigInteger =
-        BigInteger.valueOf(amount) + BigInteger.valueOf(pendingDeposit)
 }
