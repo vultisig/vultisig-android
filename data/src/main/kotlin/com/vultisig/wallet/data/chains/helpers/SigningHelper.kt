@@ -71,7 +71,6 @@ object SigningHelper {
      */
     fun eip191DisplayText(message: String): String? {
         val body = eip191Body(message) ?: return null
-        if (body.isEmpty()) return ""
         val text =
             try {
                 body.decodeToString(throwOnInvalidSequence = true)
