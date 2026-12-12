@@ -232,7 +232,7 @@ internal class ImportSeedphraseViewModelTest {
         }
 
     @Test
-    fun `expected word count switches to 24 when more than 12 words`() =
+    fun `expected word count switches to 15 when 13 words`() =
         runTest(mainDispatcher) {
             every { validateMnemonic(any()) } returns MnemonicValidationResult.InvalidWordCount(13)
             val vm = createViewModel()
@@ -242,7 +242,7 @@ internal class ImportSeedphraseViewModelTest {
             advanceUntilIdle()
 
             assertEquals(13, vm.state.value.wordCount)
-            assertEquals(24, vm.state.value.expectedWordCount)
+            assertEquals(15, vm.state.value.expectedWordCount)
         }
 
     @Test
