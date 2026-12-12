@@ -1540,9 +1540,9 @@
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Введите вашу сид-фразу</string>
     <string name="import_seedphrase_subtitle">Оставляйте пробел между словами. Поддерживаются сид-фразы из %1$s.</string>
-    <string name="import_seedphrase_subtitle_highlight">12 или 24 слов</string>
-    <string name="import_seedphrase_hint">Введите 12 или 24 слова вашей сид-фразы</string>
-    <string name="import_seedphrase_invalid_word_count">Введено слов: %1$s. Сид-фраза должна содержать 12 или 24 слова</string>
+    <string name="import_seedphrase_subtitle_highlight">12, 15, 18, 21 или 24 слов</string>
+    <string name="import_seedphrase_hint">Введите 12, 15, 18, 21 или 24 слова вашей сид-фразы</string>
+    <string name="import_seedphrase_invalid_word_count">Введено слов: %1$s. Сид-фраза должна содержать 12, 15, 18, 21 или 24 слова</string>
     <string name="import_seedphrase_invalid_phrase">Недействительная сид-фраза</string>
     <string name="import_seedphrase_already_imported">Эта сид-фраза уже была импортирована</string>
     <string name="import_seedphrase_duplicate_description">Пожалуйста, импортируйте другую сид-фразу</string>

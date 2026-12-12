@@ -210,7 +210,7 @@ private fun ImportSeedphraseContentErrorPreview() {
                     innerState = VsTextInputFieldInnerState.Error,
                     errorMessage =
                         com.vultisig.wallet.ui.utils.UiText.DynamicString(
-                            "You entered 8 words. Seed phrase must be 12 or 24"
+                            "You entered 8 words. Seed phrase must be 12, 15, 18, 21 or 24"
                         ),
                 ),
             mnemonicFieldState =
