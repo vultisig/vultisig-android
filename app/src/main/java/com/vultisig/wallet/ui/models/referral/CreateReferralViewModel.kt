@@ -192,13 +192,15 @@ constructor(
             state.update { it.copy(searchStatus = SearchStatusType.IS_SEARCHING) }
 
             try {
-                val exists =
-                    withContext(Dispatchers.IO) { thorChainApi.existsReferralCode(referralCode) }
+                val available =
+                    withContext(Dispatchers.IO) {
+                        thorChainApi.isReferralCodeAvailable(referralCode)
+                    }
                 val status =
-                    if (exists) {
-                        SearchStatusType.ERROR
-                    } else {
+                    if (available) {
                         SearchStatusType.SUCCESS
+                    } else {
+                        SearchStatusType.ERROR
                     }
                 state.update { it.copy(searchStatus = status) }
             } catch (t: Throwable) {
