@@ -30,6 +30,7 @@ import com.vultisig.wallet.data.models.payload.substrateDappPayload
 import com.vultisig.wallet.data.models.payload.zcashBranchId
 import com.vultisig.wallet.data.models.swapProviderFromWireId
 import java.math.BigInteger
+import java.nio.charset.CharacterCodingException
 import vultisig.keysign.v1.CustomMessagePayload
 import wallet.core.jni.EthereumAbi
 
@@ -62,28 +63,45 @@ object SigningHelper {
             hasEip191Envelope(messagePayload.message)
     }
 
+    private fun hasEip191Envelope(message: String): Boolean = eip191Body(message) != null
+
+    /**
+     * The message inside an EIP-191 envelope as strict UTF-8, or `0x` plus hex when it isn't valid
+     * UTF-8; null when [message] isn't a well-formed envelope. For display only.
+     */
+    fun eip191DisplayText(message: String): String? {
+        val body = eip191Body(message) ?: return null
+        return try {
+            body.decodeToString(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            "0x" + body.joinToString("") { "%02x".format(it) }
+        }
+    }
+
     /** `\x19Ethereum Signed Message:\n`, a decimal length, then exactly that many bytes. */
-    private fun hasEip191Envelope(message: String): Boolean {
+    private fun eip191Body(message: String): ByteArray? {
         val bytes =
             if (message.isHexPrefixed()) {
                 val hex = message.removePrefix("0x")
                 // toInt(16) alone accepts a sign, which toHexBytes would decode differently.
-                if (!hex.all { it.digitToIntOrNull(16) != null }) return false
-                hex.hexToByteArrayOrNull() ?: return false
+                if (!hex.all { it.digitToIntOrNull(16) != null }) return null
+                hex.hexToByteArrayOrNull() ?: return null
             } else {
                 message.toByteArray()
             }
         val prefix = EIP191_PREFIX.toByteArray()
         if (bytes.size <= prefix.size || !bytes.take(prefix.size).toByteArray().contentEquals(prefix)) {
-            return false
+            return null
         }
         val rest = bytes.drop(prefix.size)
         val digits = rest.takeWhile { it in '0'.code.toByte()..'9'.code.toByte() }
         // The length's digits are followed by message bytes that may themselves be digits, so
         // accept any split whose declared length matches the bytes after it.
-        return (1..digits.size).any { count ->
-            String(digits.take(count).toByteArray()) == (rest.size - count).toString()
-        }
+        val count =
+            (1..digits.size).firstOrNull { count ->
+                String(digits.take(count).toByteArray()) == (rest.size - count).toString()
+            } ?: return null
+        return rest.drop(count).toByteArray()
     }
 
     fun getKeysignMessages(messagePayload: CustomMessagePayload): List<String> =

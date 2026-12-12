@@ -56,4 +56,14 @@ class CustomMessageDecoderBitcoinTest {
         decodeBitcoin("0xdeadbeef") shouldBe null
         decodeBitcoin("hello") shouldBe null
     }
+
+    @Test
+    fun `personal_sign shows the message inside the EIP-191 envelope`() = runTest {
+        val p = "\u0019Ethereum Signed Message:\n"
+        decoder.decode("personal_sign", p + "5hello", "Ethereum") shouldBe
+            DecodedCustomMessage.Text("hello")
+        decoder.decode("personal_sign", p + "3123", "Ethereum") shouldBe
+            DecodedCustomMessage.Text("123")
+        decoder.decode("personal_sign", p + "05hello", "Ethereum") shouldBe null
+    }
 }
