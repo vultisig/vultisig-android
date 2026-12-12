@@ -66,16 +66,19 @@ object SigningHelper {
     private fun hasEip191Envelope(message: String): Boolean = eip191Body(message) != null
 
     /**
-     * The message inside an EIP-191 envelope as strict UTF-8, or `0x` plus hex when it isn't valid
+     * `Ethereum Signed Message: ` plus the envelope body (length dropped) as strict UTF-8, or `0x` plus hex when it isn't valid
      * UTF-8; null when [message] isn't a well-formed envelope. For display only.
      */
     fun eip191DisplayText(message: String): String? {
         val body = eip191Body(message) ?: return null
-        return try {
-            body.decodeToString(throwOnInvalidSequence = true)
-        } catch (_: CharacterCodingException) {
-            "0x" + body.joinToString("") { "%02x".format(it) }
-        }
+        if (body.isEmpty()) return ""
+        val text =
+            try {
+                body.decodeToString(throwOnInvalidSequence = true)
+            } catch (_: CharacterCodingException) {
+                "0x" + body.joinToString("") { "%02x".format(it) }
+            }
+        return "Ethereum Signed Message: $text"
     }
 
     /** `\x19Ethereum Signed Message:\n`, a decimal length, then exactly that many bytes. */

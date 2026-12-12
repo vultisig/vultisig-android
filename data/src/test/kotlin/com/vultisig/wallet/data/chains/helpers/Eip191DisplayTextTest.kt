@@ -9,18 +9,18 @@ class Eip191DisplayTextTest {
     private fun hex(s: String) = "0x" + s.toByteArray().joinToString("") { "%02x".format(it) }
 
     @Test
-    fun `text envelope`() = SigningHelper.eip191DisplayText("${p}5hello") shouldBe "hello"
+    fun `text envelope`() = SigningHelper.eip191DisplayText("${p}5hello") shouldBe "Ethereum Signed Message: hello"
 
     @Test
-    fun `hex envelope`() = SigningHelper.eip191DisplayText(hex("${p}5hello")) shouldBe "hello"
+    fun `hex envelope`() = SigningHelper.eip191DisplayText(hex("${p}5hello")) shouldBe "Ethereum Signed Message: hello"
 
     @Test
     fun `message starting with digits`() =
-        SigningHelper.eip191DisplayText("${p}3123") shouldBe "123"
+        SigningHelper.eip191DisplayText("${p}3123") shouldBe "Ethereum Signed Message: 123"
 
     @Test
     fun `non utf8 body shown as hex`() =
-        SigningHelper.eip191DisplayText("0x" + p.toByteArray().joinToString("") { "%02x".format(it) } + "32fffe") shouldBe "0xfffe"
+        SigningHelper.eip191DisplayText("0x" + p.toByteArray().joinToString("") { "%02x".format(it) } + "32fffe") shouldBe "Ethereum Signed Message: 0xfffe"
 
     @Test
     fun `malformed envelopes are not unwrapped`() {
