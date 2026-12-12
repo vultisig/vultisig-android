@@ -1,0 +1,48 @@
+[
+  {
+    "address": "0:404508f3bbc6674f3249317943aab9da67e087fe7ad5d976f32f6f25ebea7cc4",
+    "decimals": 9,
+    "description": "Born from GTA street culture & pure TON season energy.",
+    "image": "https://files.catbox.moe/jv0xhg.png",
+    "name": "Grand Ton Ape",
+    "social": [
+      "https://x.com/gtaonton",
+      "https://discord.gg/5QRV5MwqCM"
+    ],
+    "symbol": "GTA",
+    "websites": [
+      "https://grandtonape.life"
+    ]
+  },
+  {
+    "address": "0:b609442a309b9590efe2a1713d32f5bd724341bb1a8507b5dc7bb060c059d66a",
+    "description": "Baa-lieve the hype!",
+    "image": "https://i.imghippo.com/files/EBdZ3382ac.png",
+    "name": "GOATS",
+    "social": [
+      "https://x.com/GOATS_immortal",
+      "https://t.me/realgoats_channel"
+    ],
+    "symbol": "GOATS",
+    "websites": [
+      "https://ton.goatsbot.xyz/"
+    ]
+  },
+  {
+    "address": "0:84ab3db1dfe51bfc43b8639efdf0d368a8ac35b4ffed27a6fdcbe5f40b8bafb3",
+    "name": "WATCoin",
+    "social": [
+      "https://t.me/watcoin",
+      "https://x.com/WatBird"
+    ],
+    "symbol": "WAT",
+    "websites": [
+      "https://t.me/gamee"
+    ]
+  },
+  {
+    "address": "-1:bf7e01ea11ccc2b302e99c112822f832aee254be7fd00ede5046379c63cc3796",
+    "name": "Jury Token",
+    "symbol": "JURY"
+  }
+]

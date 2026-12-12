@@ -5,6 +5,7 @@ import com.vultisig.wallet.data.api.ThorChainApi
 import com.vultisig.wallet.data.api.models.DenomMetadata
 import com.vultisig.wallet.data.blockchain.thorchain.ThorchainStakingContracts
 import com.vultisig.wallet.data.chains.helpers.EthereumFunction
+import com.vultisig.wallet.data.db.dao.VaultDao
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.Coins
@@ -14,6 +15,7 @@ import com.vultisig.wallet.data.usecases.CardanoTokenFinder
 import com.vultisig.wallet.data.usecases.CosmosBankCoinFinder
 import com.vultisig.wallet.data.usecases.EvmCoinFinder
 import com.vultisig.wallet.data.usecases.RippleTokenFinder
+import com.vultisig.wallet.data.usecases.TonJettonFinder
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -52,6 +54,9 @@ constructor(
     private val cosmosBankCoinFinder: CosmosBankCoinFinder,
     private val rippleTokenFinder: RippleTokenFinder,
     private val cardanoTokenFinder: CardanoTokenFinder,
+    private val tonJettonFinder: TonJettonFinder,
+    // Read directly, not through VaultRepository, which itself depends on this repository.
+    private val vaultDao: VaultDao,
 ) : TokenRepository {
 
     override suspend fun getToken(tokenId: String): Coin? =
@@ -191,6 +196,7 @@ constructor(
             Chain.TerraClassic -> cosmosBankCoinFinder.find(chain, address)
             Chain.Ripple -> rippleTokenFinder.find(address)
             Chain.Cardano -> cardanoTokenFinder.find(address)
+            Chain.Ton -> tonJettonFinder.find(address)
             else -> {
                 if (chain.standard != TokenStandard.EVM) emptyList()
                 else evmCoinFinder.find(chain, address)
@@ -252,11 +258,22 @@ constructor(
 
     override suspend fun getRefreshTokens(chain: Chain, vault: Vault): List<Coin> {
         val (address, derivedPublicKey) = chainAccountAddressRepository.getAddress(chain, vault)
-        val enabledDenoms =
-            if (chain == Chain.ThorChain)
-                vault.coins.filter { it.chain == chain }.map { it.contractAddress }.toSet()
-            else emptySet()
-        return (getTokensWithBalance(chain, address, enabledDenoms) +
+        val vaultContracts = vault.coins.filter { it.chain == chain }.map { it.contractAddress }.toSet()
+        val discovered =
+            when (chain) {
+                // TON coin ids include the ticker and contract spelling, so the finder is given the
+                // vault's saved coins and turned-off ids: a held jetton comes back under the id it
+                // was saved or turned off with, never as a second, renamed or re-enabled coin.
+                Chain.Ton ->
+                    tonJettonFinder.find(
+                        address = address,
+                        savedCoins = vault.coins.filter { it.chain == Chain.Ton },
+                        disabledCoinIds = vaultDao.loadDisabledCoinIds(vault.id).toSet(),
+                    )
+                Chain.ThorChain -> getTokensWithBalance(chain, address, vaultContracts)
+                else -> getTokensWithBalance(chain, address)
+            }
+        return (discovered +
                 enabledByDefaultTokens.getOrDefault(chain, emptyList()))
             .filterNot { it.isNativeToken }
             .map { token ->
