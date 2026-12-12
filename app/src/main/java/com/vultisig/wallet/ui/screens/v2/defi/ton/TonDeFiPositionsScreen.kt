@@ -402,7 +402,7 @@ private fun TonStakingPositionCard(
         }
 
         if (!isLoading && data.pendingWithdrawDisplay != null) {
-            TonUnlockNotice(data = data)
+            TonUnlockNotice(data = data, isBalanceVisible = isBalanceVisible)
         }
 
         if (!isLoading) {
@@ -539,7 +539,7 @@ private fun TonLiquidPositionCard(
  * Pending-withdrawal notice with a live unlock countdown, shown while a withdrawal is in flight.
  */
 @Composable
-private fun TonUnlockNotice(data: TonStakingUiModel) {
+private fun TonUnlockNotice(data: TonStakingUiModel, isBalanceVisible: Boolean) {
     val unlockMs = data.unlockEpochMs
     val nowMs by
         produceState(initialValue = System.currentTimeMillis(), key1 = unlockMs) {
@@ -582,7 +582,7 @@ private fun TonUnlockNotice(data: TonStakingUiModel) {
             )
             data.pendingWithdrawDisplay?.let { pending ->
                 Text(
-                    text = pending,
+                    text = if (isBalanceVisible) pending else HIDE_BALANCE_CHARS,
                     style = Theme.brockmann.body.s.medium,
                     color = Theme.v2.colors.text.primary,
                 )
