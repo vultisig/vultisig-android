@@ -3,6 +3,7 @@ package com.vultisig.wallet.data.api
 import com.vultisig.wallet.data.api.errors.CosmosBroadcastException
 import com.vultisig.wallet.data.blockchain.thorchain.ThorChainInboundVaultSnapshot
 import com.vultisig.wallet.data.testutils.MockHttpClient
+import com.vultisig.wallet.data.utils.NetworkException
 import com.vultisig.wallet.data.utils.ThorChainSwapQuoteResponseJsonSerializer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -184,6 +185,25 @@ class ThorChainApiImplTest {
 
             assertEquals(false, api.existsReferralCode("ddde"))
         }
+
+    @Test
+    fun `isReferralCodeAvailable is true on 404`() = runBlocking {
+        assertEquals(true, newApi(HttpStatusCode.NotFound, "{}").isReferralCodeAvailable("vu"))
+    }
+
+    @Test
+    fun `isReferralCodeAvailable is false on a 200 lookup`() = runBlocking {
+        val api = newApi(HttpStatusCode.OK, """{"entries":[{"chain":"THOR"}]}""")
+        assertEquals(false, api.isReferralCodeAvailable("ab"))
+    }
+
+    @Test
+    fun `isReferralCodeAvailable throws on 500`() {
+        val api = newApi(HttpStatusCode.InternalServerError, "boom")
+        assertThrows(NetworkException::class.java) {
+            runBlocking { api.isReferralCodeAvailable("ab") }
+        }
+    }
 
     @Test
     fun `existsReferralCode returns true when aliases contains THOR chain entry`() = runBlocking {

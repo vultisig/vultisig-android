@@ -150,6 +150,12 @@ interface ThorChainApi {
     // Referral feature
     suspend fun existsReferralCode(code: String): Boolean
 
+    /**
+     * Whether [code] can be registered: Midgard answers 404 for a free or expired name and 2xx for
+     * one with an unexpired owner. Create-only; friend-code screens use [existsReferralCode].
+     */
+    suspend fun isReferralCodeAvailable(code: String): Boolean
+
     suspend fun getReferralCodeInfo(code: String): ThorOwnerData
 
     /** Lifetime affiliate fees earned by [thorname], in RUNE base units (1e8). */
@@ -675,6 +681,18 @@ constructor(
             .meta
             .volume
             .toBigInteger()
+
+    override suspend fun isReferralCodeAvailable(code: String): Boolean {
+        val response =
+            httpClient.get("$MIDGARD_URL/thorname/lookup/$code") {
+                header(X_CLIENT_ID_HEADER, X_CLIENT_ID_VALUE)
+            }
+        return when {
+            response.status == HttpStatusCode.NotFound -> true
+            response.status.isSuccess() -> false
+            else -> throw NetworkException(response.status.value, response.bodyAsText())
+        }
+    }
 
     override suspend fun getReferralCodesByAddress(address: String): List<String> {
         val response =
