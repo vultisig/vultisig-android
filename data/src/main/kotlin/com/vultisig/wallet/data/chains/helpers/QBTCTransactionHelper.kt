@@ -89,17 +89,26 @@ class QBTCTransactionHelper {
         val accountNumber: Long
         if (signDirect != null) {
             chainId = signDirect.chainId
-            // account_number is a uint64; encodeVarint only produces correct bytes for non-negative
-            // values, so reject a negative (or non-numeric) string rather than silently signing a
-            // SignDoc that differs from the relayed payload.
+            // account_number is a uint64 and QBTC assigns values above Long.MAX_VALUE, so parse
+            // unsigned and carry the raw 64 bits; encodeVarint writes them back as uint64. A
+            // negative or non-numeric string is rejected rather than signing a SignDoc that differs
+            // from the relayed payload.
             accountNumber =
-                signDirect.accountNumber.toLongOrNull()?.takeIf { it >= 0 }
+                signDirect.accountNumber.toULongOrNull()?.toLong()
                     ?: error("QBTC: invalid account number in signDirect")
         } else {
             val cosmosSpecific =
                 keysignPayload.blockChainSpecific as? BlockChainSpecific.Cosmos
                     ?: error("Invalid blockChainSpecific for QBTC")
             chainId = QbtcNetworkConfig.CHAIN_ID
+            // Low 64 bits of the uint64 account number; values above Long.MAX_VALUE come out
+            // negative here and encodeVarint writes them back unsigned.
+            require(
+                cosmosSpecific.accountNumber.signum() >= 0 &&
+                    cosmosSpecific.accountNumber.bitLength() <= 64
+            ) {
+                "QBTC: account number out of uint64 range"
+            }
             accountNumber = cosmosSpecific.accountNumber.toLong()
         }
 
@@ -372,10 +381,11 @@ class QBTCTransactionHelper {
         return protoBytes(fieldNumber, value.toByteArray(Charsets.UTF_8))
     }
 
+    /** Encodes [value]'s 64 bits as an unsigned (uint64) varint, so negative Longs take 10 bytes. */
     private fun encodeVarint(value: Long): List<Byte> {
         val result = mutableListOf<Byte>()
         var v = value
-        while (v > 0x7F) {
+        while (v and 0x7FL.inv() != 0L) {
             result.add(((v and 0x7F) or 0x80).toByte())
             v = v ushr 7
         }
