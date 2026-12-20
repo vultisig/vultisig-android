@@ -4,6 +4,7 @@ import com.vultisig.wallet.data.db.dao.TransactionHistoryDao
 import com.vultisig.wallet.data.db.models.TransactionHistoryEntity
 import com.vultisig.wallet.data.db.models.TransactionStatus
 import com.vultisig.wallet.data.db.models.TransactionType
+import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.SendTransactionHistoryData
 import com.vultisig.wallet.data.models.TransactionHistoryData
 import com.vultisig.wallet.data.models.UnknownTransactionHistoryData
@@ -16,10 +17,16 @@ import io.mockk.slot
 import java.math.BigInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class TransactionHistoryRepositoryImplTest {
 
     private lateinit var dao: TransactionHistoryDao
@@ -28,6 +35,8 @@ internal class TransactionHistoryRepositoryImplTest {
     @BeforeEach
     fun setUp() {
         dao = mockk(relaxUnitFun = true)
+        coEvery { dao.updateToConfirmed(any(), any(), any()) } returns 1
+        coEvery { dao.getById(EXPECTED_ID) } returns entity(CHAIN, TX_HASH)
         repository = TransactionHistoryRepositoryImpl(dao)
     }
 
@@ -38,6 +47,54 @@ internal class TransactionHistoryRepositoryImplTest {
         coVerify(exactly = 1) {
             dao.updateToConfirmed(id = EXPECTED_ID, confirmedAt = any(), lastCheckedAt = any())
         }
+    }
+
+    @Test
+    fun `a Confirmed write that settles a row emits its vault, chain and sender once`() = runTest {
+        coEvery { dao.getById(EXPECTED_ID) } returns
+            entity(CHAIN, TX_HASH, fromAddress = FROM_ADDRESS)
+        val emitted = collectConfirmedTransactions()
+
+        repository.updateTransactionStatus(CHAIN, TX_HASH, TransactionResult.Confirmed)
+
+        assertEquals(listOf(ConfirmedTransaction(VAULT_ID, Chain.Bitcoin, FROM_ADDRESS)), emitted)
+    }
+
+    @Test
+    fun `a confirmed row without a sending address emits a null address`() = runTest {
+        // Rows recorded before the sender was stored carry an empty one, which names no account.
+        val emitted = collectConfirmedTransactions()
+
+        repository.updateTransactionStatus(CHAIN, TX_HASH, TransactionResult.Confirmed)
+
+        assertEquals(listOf(ConfirmedTransaction(VAULT_ID, Chain.Bitcoin, null)), emitted)
+    }
+
+    @Test
+    fun `a repeat Confirmed write on a settled row emits nothing`() = runTest {
+        // The DAO's terminal-state guard leaves an already-confirmed row untouched.
+        coEvery { dao.updateToConfirmed(any(), any(), any()) } returns 0
+        val emitted = collectConfirmedTransactions()
+
+        repository.updateTransactionStatus(CHAIN, TX_HASH, TransactionResult.Confirmed)
+
+        assertEquals(emptyList(), emitted)
+    }
+
+    @Test
+    fun `a status write other than Confirmed emits nothing`() = runTest {
+        val emitted = collectConfirmedTransactions()
+
+        listOf(
+                TransactionResult.Failed("reverted"),
+                TransactionResult.Refunded("pool"),
+                TransactionResult.Pending,
+                TransactionResult.NotFound,
+                TransactionResult.TimedOut,
+            )
+            .forEach { repository.updateTransactionStatus(CHAIN, TX_HASH, it) }
+
+        assertEquals(emptyList(), emitted)
     }
 
     @Test
@@ -163,10 +220,22 @@ internal class TransactionHistoryRepositoryImplTest {
         assertNull(transform.captured(UnknownTransactionHistoryData("{}")))
     }
 
-    private fun entity(chain: String, txHash: String): TransactionHistoryEntity =
+    private fun TestScope.collectConfirmedTransactions(): List<ConfirmedTransaction> {
+        val emitted = mutableListOf<ConfirmedTransaction>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.confirmedTransactions.toList(emitted)
+        }
+        return emitted
+    }
+
+    private fun entity(
+        chain: String,
+        txHash: String,
+        fromAddress: String = "",
+    ): TransactionHistoryEntity =
         TransactionHistoryEntity(
             id = "$chain:$txHash",
-            vaultId = "vault",
+            vaultId = VAULT_ID,
             type = TransactionType.SEND,
             status = TransactionStatus.BROADCASTED,
             chain = chain,
@@ -175,7 +244,7 @@ internal class TransactionHistoryRepositoryImplTest {
             explorerUrl = "",
             payload =
                 SendTransactionHistoryData(
-                    fromAddress = "",
+                    fromAddress = fromAddress,
                     toAddress = "",
                     amount = "0",
                     token = "",
@@ -190,8 +259,10 @@ internal class TransactionHistoryRepositoryImplTest {
         )
 
     private companion object {
+        const val VAULT_ID = "vault"
         const val CHAIN = "Bitcoin"
         const val TX_HASH = "abc123"
+        const val FROM_ADDRESS = "bc1qsender"
         const val EXPECTED_ID = "$CHAIN:$TX_HASH"
     }
 }

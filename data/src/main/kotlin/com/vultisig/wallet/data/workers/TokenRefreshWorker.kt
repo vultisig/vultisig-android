@@ -138,7 +138,7 @@ constructor(
     }
 
     // True when a persisted coin's curated identity (case-sensitive ticker, contractAddress casing,
-    // or decimal) has drifted from the freshly derived one and should be overwritten. Coin.id is
+    // decimal, or a price id it was saved without before the token was curated) has drifted from the freshly derived one and should be overwritten. Coin.id is
     // ticker-based, so a provider that reports a *different* contract under an existing ticker must
     // never trigger a correction — replacing the row would flip the send target to another contract
     // on every refresh. Gate on the same contractAddress (case-insensitive) so only same-token
@@ -148,7 +148,8 @@ constructor(
         if (!contractAddress.equals(refreshToken.contractAddress, ignoreCase = true)) return false
         return ticker != refreshToken.ticker ||
             contractAddress != refreshToken.contractAddress ||
-            decimal != refreshToken.decimal
+            decimal != refreshToken.decimal ||
+            (priceProviderID.isEmpty() && refreshToken.priceProviderID.isNotEmpty())
     }
 
     companion object {

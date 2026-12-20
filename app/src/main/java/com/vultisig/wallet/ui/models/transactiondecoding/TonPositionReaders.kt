@@ -1,13 +1,13 @@
 package com.vultisig.wallet.ui.models.transactiondecoding
 
 import com.vultisig.wallet.data.api.chains.ton.TonStakingApi
+import com.vultisig.wallet.data.api.chains.ton.stakedTotal
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.transaction_decoding.DecodedCounterparty
 import com.vultisig.wallet.data.models.transaction_decoding.DecodedOperation
 import com.vultisig.wallet.data.models.transaction_decoding.DecodedTransaction
 import com.vultisig.wallet.ui.components.hero.HeroCoinAmount
-import java.math.BigInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import wallet.core.jni.TONAddressConverter
@@ -62,7 +62,7 @@ internal constructor(
                 sameAddress(it.pool, signedPool)
             } ?: return null
 
-        val raw = BigInteger.valueOf(position.amount) + BigInteger.valueOf(position.pendingDeposit)
+        val raw = position.stakedTotal()
         if (raw.signum() <= 0) return null
 
         return presentation.heroAmount(coin, raw)

@@ -35,6 +35,7 @@ import com.vultisig.wallet.data.blockchain.near.NearFees
 import com.vultisig.wallet.data.blockchain.near.NearRefusal
 import com.vultisig.wallet.data.blockchain.near.NearRefusalException
 import com.vultisig.wallet.data.blockchain.near.requireNear
+import com.vultisig.wallet.data.blockchain.sui.SuiAddressBalanceSendPreparer
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.SUI_DEFAULT_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.utxo.SpendableUtxos
 import com.vultisig.wallet.data.chains.helpers.CardanoHelper
@@ -78,6 +79,14 @@ data class BlockChainSpecificAndUtxo(
      * fee would otherwise leave this term unreserved and be refused for insufficient funds.
      */
     val l1Amount: BigInteger = BigInteger.ZERO,
+    /**
+     * Base64 Sui `TransactionData` bytes for a send that spends SIP-58 address balance, signed
+     * verbatim as `SignSui`; null when the send is built by WalletCore Pay/PaySui from coin
+     * objects.
+     */
+    val suiSignData: String? = null,
+    /** Transfer amount encoded inside [suiSignData], so native MAX stages the exact signed amount. */
+    val suiSignedAmount: BigInteger? = null,
 )
 
 interface BlockChainSpecificRepository {
@@ -290,6 +299,14 @@ constructor(
                 val utxos = cardanoApi.getUTXOs(token)
                 val ttl = cardanoApi.calculateDynamicTTL()
                 val flatFee = gasFee.value.toLong()
+                // An ADA Max with token-bearing inputs signs `toAmount` (already net of the change
+                // output's min-ADA) instead of sweeping. Clearing the flag on the wire keeps every
+                // co-signer on that body: the desktop/extension signer replaces `toAmount` with
+                // `sum(utxos) - byteFee` whenever the flag is set, and an Android co-signer
+                // without this fix would sweep the tokens to the recipient.
+                val sendMaxAmount =
+                    isMaxAmountEnabled &&
+                        !(token.isNativeToken && CardanoHelper.carriesNativeAssets(utxos))
                 // The initiator derives the size-based fee once and transmits it as byteFee;
                 // every co-signer then forces this exact value so the MPC sighash matches
                 // regardless of WalletCore version. Falls back to the flat fee when the
@@ -302,7 +319,7 @@ constructor(
                                 coin = token,
                                 toAmount = tokenAmountValue,
                                 toAddress = dstAddress,
-                                sendMaxAmount = isMaxAmountEnabled,
+                                sendMaxAmount = sendMaxAmount,
                                 ttl = ttl.toLong(),
                                 utxos = utxos,
                                 memo = memo,
@@ -320,7 +337,7 @@ constructor(
                     blockChainSpecific =
                         BlockChainSpecific.Cardano(
                             byteFee = byteFee,
-                            sendMaxAmount = isMaxAmountEnabled,
+                            sendMaxAmount = sendMaxAmount,
                             ttl = ttl,
                         ),
                     utxos = utxos,
@@ -601,6 +618,38 @@ constructor(
                     val payloadSelectionBudget = maxOf(SUI_DEFAULT_GAS_BUDGET, suiFees.limit)
                     val loadedCoins = coinsDeferred.await()
                     val amount = tokenAmountValue ?: BigInteger.ZERO
+                    if (amount > BigInteger.ZERO) {
+                        val shortfall =
+                            SuiHelper.coinShortfall(
+                                coins = loadedCoins,
+                                isNativeToken = token.isNativeToken,
+                                contractAddress = token.contractAddress,
+                                amount = amount,
+                                gasBudget = payloadSelectionBudget,
+                                ticker = token.ticker,
+                            )
+                        if (shortfall != null) {
+                            val recipient = dstAddress?.takeIf { it.isNotBlank() } ?: throw shortfall
+                            val send =
+                                SuiAddressBalanceSendPreparer(suiApi)
+                                    .prepare(
+                                        coin = token,
+                                        recipient = recipient,
+                                        amount = amount,
+                                        coins = loadedCoins,
+                                        isMax = isMaxAmountEnabled,
+                                    ) ?: throw shortfall
+                            return@coroutineScope BlockChainSpecificAndUtxo(
+                                BlockChainSpecific.Sui(
+                                    referenceGasPrice = send.referenceGasPrice,
+                                    gasBudget = send.gasBudget,
+                                    coins = emptyList(),
+                                ),
+                                suiSignData = send.transactionBytes,
+                                suiSignedAmount = send.amount,
+                            )
+                        }
+                    }
                     // Fee fallback must not publish a positive send these objects cannot pay.
                     if (amount > BigInteger.ZERO) {
                         SuiHelper.requireSpendableCoins(

@@ -1,6 +1,7 @@
 package com.vultisig.wallet.ui.models.sign
 
 import com.vultisig.wallet.data.chains.helpers.BitcoinSignedMessage
+import com.vultisig.wallet.data.chains.helpers.SigningHelper
 import com.vultisig.wallet.data.common.normalizeMessageFormat
 import com.vultisig.wallet.data.common.remove0x
 import com.vultisig.wallet.data.models.Chain
@@ -75,6 +76,14 @@ constructor(
         if (method.equals(ETH_SIGN_TYPED_DATA_V4, ignoreCase = true)) {
             return if (message.startsWith(HEX_PREFIX)) digest(message)
             else typedData(message, chain)
+        }
+
+        if (method.equals(PERSONAL_SIGN, ignoreCase = true)) {
+            SigningHelper.eip191DisplayText(message)
+                ?.takeIf { it.isNotEmpty() }
+                ?.let {
+                    return DecodedCustomMessage.Text(it)
+                }
         }
 
         // Only a 0x payload hides anything. Anything else is already the message.
@@ -225,6 +234,7 @@ constructor(
     private companion object {
         private const val HEX_PREFIX = "0x"
         private const val ETH_SIGN_TYPED_DATA_V4 = "eth_signTypedData_v4"
+        private const val PERSONAL_SIGN = "personal_sign"
         private const val SIGN_MESSAGE = "sign_message"
         private const val TRON_CHAIN = "tron"
         private const val TRON_MESSAGE_PREFIX = "TRON Signed Message:\n"

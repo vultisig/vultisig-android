@@ -2,28 +2,36 @@ package com.vultisig.wallet.ui.models.vault
 
 import androidx.lifecycle.SavedStateHandle
 import com.vultisig.wallet.data.models.Address
+import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.models.CryptoConnectionType
 import com.vultisig.wallet.data.models.HomeBalanceDisplay
 import com.vultisig.wallet.data.models.SigningLibType
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.repositories.AccountsRepository
 import com.vultisig.wallet.data.repositories.AddressBalancesUpdate
+import com.vultisig.wallet.data.repositories.BalanceRepository
 import com.vultisig.wallet.data.repositories.BalanceVisibilityRepository
+import com.vultisig.wallet.data.repositories.ConfirmedTransaction
 import com.vultisig.wallet.data.repositories.CryptoConnectionTypeRepository
 import com.vultisig.wallet.data.repositories.DefaultDeFiChainsRepository
 import com.vultisig.wallet.data.repositories.LastOpenedVaultRepository
 import com.vultisig.wallet.data.repositories.RequestResultRepository
+import com.vultisig.wallet.data.repositories.TransactionHistoryRepository
 import com.vultisig.wallet.data.repositories.VaultDataStoreRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
 import com.vultisig.wallet.data.usecases.HasCircleAccountUseCase
+import com.vultisig.wallet.data.usecases.RefreshPendingTransactionsUseCase
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -44,8 +52,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * Covers the DeFi list being re-read when home comes back to the front: positions are managed a
- * screen deeper, and nothing else on the way back asks the list to look again.
+ * Covers home's lists being re-read when it comes back to the front — DeFi positions are managed a
+ * screen deeper, and a send or swap settles after the wallet balances were last read — and the
+ * wallet balances being re-read when one of the vault's transactions confirms.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class VaultAccountsViewModelTest {
@@ -61,6 +70,11 @@ internal class VaultAccountsViewModelTest {
     private lateinit var vaultDataStoreRepository: VaultDataStoreRepository
     private lateinit var requestResultRepository: RequestResultRepository
     private lateinit var hasCircleAccount: HasCircleAccountUseCase
+    private lateinit var transactionHistoryRepository: TransactionHistoryRepository
+    private lateinit var refreshPendingTransactions: RefreshPendingTransactionsUseCase
+    private lateinit var balanceRepository: BalanceRepository
+
+    private val confirmedTransactions = MutableSharedFlow<ConfirmedTransaction>()
 
     private val connectionType = MutableStateFlow(CryptoConnectionType.Wallet)
 
@@ -76,7 +90,11 @@ internal class VaultAccountsViewModelTest {
         vaultDataStoreRepository = mockk(relaxed = true)
         requestResultRepository = mockk(relaxed = true)
         hasCircleAccount = mockk(relaxed = true)
+        transactionHistoryRepository = mockk(relaxed = true)
+        refreshPendingTransactions = mockk(relaxed = true)
+        balanceRepository = mockk(relaxed = true)
 
+        every { transactionHistoryRepository.confirmedTransactions } returns confirmedTransactions
         every { lastOpenedVaultRepository.lastOpenedVaultId } returns flowOf(VAULT_ID)
         coEvery { vaultRepository.get(VAULT_ID) } returns VAULT
         every { cryptoConnectionTypeRepository.activeCryptoConnectionFlow } returns connectionType
@@ -119,6 +137,188 @@ internal class VaultAccountsViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 0) { accountsRepository.loadDeFiAddresses(VAULT_ID, true) }
+    }
+
+    @Test
+    fun `a confirmed transaction of the open vault re-reads the wallet balances`() = runTest {
+        viewModel()
+        runCurrent()
+
+        // Straight after the first load, inside the resume throttle: that load is the one that may
+        // have read the balance before the transaction was mined.
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+
+        verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+    }
+
+    @Test
+    fun `a confirmed transaction drops the sender's cached balance before re-reading`() = runTest {
+        viewModel()
+        runCurrent()
+
+        // THORChain's bank balance is cached for longer than a block takes: the load Home ran on
+        // Done would otherwise be answered again with the pre-transaction amount.
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+
+        coVerifyOrder {
+            balanceRepository.invalidateBankBalance(Chain.ThorChain, ADDRESS)
+            accountsRepository.loadAddressBalances(VAULT_ID)
+        }
+    }
+
+    @Test
+    fun `a failed cache drop still re-reads the balances`() = runTest {
+        coEvery { balanceRepository.invalidateBankBalance(any(), any()) } throws
+            IllegalStateException("boom")
+        viewModel()
+        runCurrent()
+
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+
+        // Both confirmations reload: the failure neither skips the read nor ends the collector.
+        verify(exactly = 3) { accountsRepository.loadAddressBalances(VAULT_ID) }
+    }
+
+    @Test
+    fun `a confirmed transaction without a sending address drops the vault's own entry`() =
+        runTest {
+            coEvery { vaultRepository.get(VAULT_ID) } returns
+                VAULT.copy(coins = listOf(Coins.ThorChain.RUNE.copy(address = ADDRESS)))
+            viewModel()
+            runCurrent()
+
+            // Legacy swap rows don't record the sender; on that chain it is this vault's account.
+            confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, null))
+            runCurrent()
+
+            coVerifyOrder {
+                balanceRepository.invalidateBankBalance(Chain.ThorChain, ADDRESS)
+                accountsRepository.loadAddressBalances(VAULT_ID)
+            }
+            verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        }
+
+    @Test
+    fun `a confirmed transaction on a chain the vault lacks re-reads without a cache drop`() =
+        runTest {
+            viewModel()
+            runCurrent()
+
+            confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, null))
+            runCurrent()
+
+            coVerify(exactly = 0) { balanceRepository.invalidateBankBalance(any(), any()) }
+            verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        }
+
+    @Test
+    fun `switching vaults while the cache drop waits skips the stale reload`() = runTest {
+        val vaultIds = MutableSharedFlow<String?>(replay = 1)
+        vaultIds.emit(VAULT_ID)
+        every { lastOpenedVaultRepository.lastOpenedVaultId } returns vaultIds
+        coEvery { vaultRepository.get(OTHER_VAULT_ID) } returns VAULT.copy(id = OTHER_VAULT_ID)
+        every { accountsRepository.loadAddressBalances(OTHER_VAULT_ID) } returns flowOf()
+        coEvery { accountsRepository.loadDeFiAddresses(OTHER_VAULT_ID, any()) } returns
+            flowOf(emptyList())
+        every { defaultDeFiChainsRepository.getDefaultChains(OTHER_VAULT_ID) } returns
+            flowOf(emptySet())
+        coEvery { balanceVisibilityRepository.getVisibility(OTHER_VAULT_ID) } returns true
+        coEvery { vaultDataStoreRepository.readBackupStatus(OTHER_VAULT_ID) } returns flowOf(true)
+        // The drop waits on the address's cache lock while a balance fetch holds it.
+        val fetchInFlight = CompletableDeferred<Unit>()
+        coEvery { balanceRepository.invalidateBankBalance(any(), any()) } coAnswers
+            {
+                fetchInFlight.await()
+            }
+        viewModel()
+        runCurrent()
+
+        confirmedTransactions.emit(ConfirmedTransaction(VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+        vaultIds.emit(OTHER_VAULT_ID)
+        runCurrent()
+        fetchInFlight.complete(Unit)
+        runCurrent()
+
+        // Only the first load: a reload of the old vault now would cancel the new vault's load and
+        // show the old vault's rows under the new one's name.
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(OTHER_VAULT_ID) }
+    }
+
+    @Test
+    fun `a confirmed transaction of another vault leaves the balances alone`() = runTest {
+        viewModel()
+        runCurrent()
+
+        confirmedTransactions.emit(ConfirmedTransaction(OTHER_VAULT_ID, Chain.ThorChain, ADDRESS))
+        runCurrent()
+
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 0) { balanceRepository.invalidateBankBalance(any(), any()) }
+    }
+
+    @Test
+    fun `returning to the wallet tab re-reads balances and re-checks pending transactions`() =
+        runTest {
+            connectionType.value = CryptoConnectionType.Wallet
+            val viewModel = viewModel()
+            runCurrent()
+
+            advanceTimeBy(THROTTLE_WINDOW + 1.seconds)
+            viewModel.onScreenResumed()
+            runCurrent()
+
+            verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+            coVerify(exactly = 1) { refreshPendingTransactions(VAULT_ID, any()) }
+        }
+
+    @Test
+    fun `returning to the wallet tab right after a load reuses it`() = runTest {
+        connectionType.value = CryptoConnectionType.Wallet
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.onScreenResumed()
+        runCurrent()
+
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 0) { refreshPendingTransactions(any(), any()) }
+    }
+
+    @Test
+    fun `a second wallet-tab resume within the window fetches nothing more`() = runTest {
+        connectionType.value = CryptoConnectionType.Wallet
+        val viewModel = viewModel()
+        runCurrent()
+
+        advanceTimeBy(THROTTLE_WINDOW + 1.seconds)
+        viewModel.onScreenResumed()
+        runCurrent()
+        viewModel.onScreenResumed()
+        runCurrent()
+
+        verify(exactly = 2) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 1) { refreshPendingTransactions(VAULT_ID, any()) }
+    }
+
+    @Test
+    fun `returning to the DeFi tab leaves the wallet balances alone`() = runTest {
+        connectionType.value = CryptoConnectionType.Defi
+        val viewModel = viewModel()
+        runCurrent()
+
+        advanceTimeBy(THROTTLE_WINDOW + 1.seconds)
+        viewModel.onScreenResumed()
+        runCurrent()
+
+        verify(exactly = 1) { accountsRepository.loadAddressBalances(VAULT_ID) }
+        coVerify(exactly = 0) { refreshPendingTransactions(any(), any()) }
     }
 
     @Test
@@ -373,14 +573,18 @@ internal class VaultAccountsViewModelTest {
             remoteNFTService = mockk(relaxed = true),
             pushNotificationManager = mockk(relaxed = true),
             snackbarFlow = mockk(relaxed = true),
+            transactionHistoryRepository = transactionHistoryRepository,
+            balanceRepository = balanceRepository,
+            refreshPendingTransactions = refreshPendingTransactions,
             ioDispatcher = testDispatcher,
         )
 
     private companion object {
         const val VAULT_ID = "vault-id"
         const val OTHER_VAULT_ID = "other-vault-id"
+        const val ADDRESS = "thor1sender"
 
-        // Mirrors DEFI_REFRESH_THROTTLE, which is private to the ViewModel.
+        // Mirrors RESUME_REFRESH_THROTTLE, which is private to the ViewModel.
         val THROTTLE_WINDOW = 15.seconds
 
         val VAULT =

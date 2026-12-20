@@ -1526,9 +1526,9 @@
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Voer je seedphrase in</string>
     <string name="import_seedphrase_subtitle">Laat een spatie tussen elk woord. Herstelzinnen van %1$s worden ondersteund.</string>
-    <string name="import_seedphrase_subtitle_highlight">12 of 24 woorden</string>
-    <string name="import_seedphrase_hint">Voer de 12 of 24 woorden van je seedphrase in</string>
-    <string name="import_seedphrase_invalid_word_count">Je hebt %1$s woorden ingevoerd. De herstelzin moet 12 of 24 woorden bevatten</string>
+    <string name="import_seedphrase_subtitle_highlight">12, 15, 18, 21 of 24 woorden</string>
+    <string name="import_seedphrase_hint">Voer de 12, 15, 18, 21 of 24 woorden van je seedphrase in</string>
+    <string name="import_seedphrase_invalid_word_count">Je hebt %1$s woorden ingevoerd. De herstelzin moet 12, 15, 18, 21 of 24 woorden bevatten</string>
     <string name="import_seedphrase_invalid_phrase">Ongeldige herstelzin</string>
     <string name="import_seedphrase_already_imported">Deze herstelzin is al geïmporteerd</string>
     <string name="import_seedphrase_duplicate_description">Importeer een andere seedphrase</string>

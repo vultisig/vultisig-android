@@ -33,6 +33,9 @@ import com.vultisig.wallet.data.chains.helpers.SuiArgument
 import com.vultisig.wallet.data.chains.helpers.SuiCommand
 import com.vultisig.wallet.data.chains.helpers.SuiPtbInput
 import com.vultisig.wallet.data.chains.helpers.SuiPtbParser
+import com.vultisig.wallet.data.chains.helpers.SuiTransactionExpiration
+import com.vultisig.wallet.data.chains.helpers.SuiWithdrawSource
+import com.vultisig.wallet.data.crypto.SuiHelper
 import com.vultisig.wallet.data.utils.toValue
 import com.vultisig.wallet.ui.theme.Theme
 import java.math.BigInteger
@@ -177,6 +180,14 @@ private fun GasSummarySection(sender: String, transaction: ParsedSuiTransaction)
             style = Theme.brockmann.button.medium.medium,
             fontSize = 10.sp,
         )
+        transaction.expiration.renderOrNull()?.let {
+            Text(
+                text = it,
+                color = Theme.v2.colors.neutrals.n100,
+                style = Theme.brockmann.button.medium.medium,
+                fontSize = 10.sp,
+            )
+        }
         if (gasOwnerMismatch) {
             MismatchWarning(sender)
         }
@@ -332,8 +343,6 @@ private fun InputRow(input: SuiPtbInput, index: Int) {
         color = Theme.v2.colors.neutrals.n100,
         style = Theme.brockmann.button.medium.medium,
         fontSize = 10.sp,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -401,6 +410,28 @@ private fun SuiPtbInput.render(): String =
                 mutable?.let { if (it) " (mutable)" else " (read-only)" }.orEmpty()
             "${kind.name}$mutabilitySuffix: $objectId"
         }
+        is SuiPtbInput.FundsWithdrawal -> {
+            val sourceLabel =
+                when (val s = source) {
+                    SuiWithdrawSource.Sender -> "Sender"
+                    SuiWithdrawSource.Sponsor -> "Sponsor"
+                    is SuiWithdrawSource.SenderAllowance ->
+                        "SenderAllowance(funder=${s.funder}, allowance=${s.allowance})"
+                }
+            val amountLabel =
+                if (SuiHelper.isNativeSuiCoinType(coinType)) "${formatSuiAmount(maxAmount)} SUI"
+                else "$maxAmount $coinType"
+            "FundsWithdrawal($sourceLabel): $amountLabel"
+        }
+    }
+
+/** Protocol-level label for the PTB's expiration; null when it never expires. */
+private fun SuiTransactionExpiration.renderOrNull(): String? =
+    when (this) {
+        SuiTransactionExpiration.None -> null
+        is SuiTransactionExpiration.Epoch -> "Expires after epoch $epoch"
+        is SuiTransactionExpiration.EpochWindow ->
+            "Valid epochs: ${minEpoch ?: "-"}..${maxEpoch ?: "-"}"
     }
 
 /** MIST → SUI, e.g. `3000000` → `"0.003"`, trimmed of trailing zeros. */
