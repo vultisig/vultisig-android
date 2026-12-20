@@ -252,17 +252,15 @@ internal class QbtcClaimViewModelTest {
             coEvery { loadClaimableUtxos(BTC_ADDRESS) } returns
                 QbtcClaimLoadResult.Available(utxos(2))
             coEvery { roundRunner.run(any()) } returns
-                QbtcClaimBtcRoundResult(rHex = "01".repeat(24), sHex = "02".repeat(32))
-            // Hashes that won't match the locally-computed ones → orchestrator fails the echo
-            // check.
-            coEvery { proofService.generateProof(any()) } returns
-                ClaimProofResponse(
-                    proof = "ff00",
-                    messageHash = "bb".repeat(32),
-                    addressHash = "cc".repeat(20),
-                    qbtcAddressHash = "dd".repeat(32),
-                    txHash = "ab".repeat(32),
+                QbtcClaimBtcRoundResult(
+                    rHex = "01".repeat(32),
+                    sHex = "02".repeat(32),
+                    recoveryIdHex = "00",
                 )
+            // An echo for a different destination than the one signed → the orchestrator fails
+            // the echo check.
+            coEvery { proofService.generateProof(any()) } returns
+                ClaimProofResponse(txHash = "ab".repeat(32), claimerAddress = "qbtc1attacker")
 
             val vm = viewModel()
             advanceUntilIdle()
@@ -271,7 +269,7 @@ internal class QbtcClaimViewModelTest {
 
             coVerify(exactly = 1) { roundRunner.run(any()) }
             assertEquals(
-                QbtcClaimUiState.Failed(QbtcClaimError.PROOF_HASH_MISMATCH),
+                QbtcClaimUiState.Failed(QbtcClaimError.PROOF_MISMATCH),
                 vm.uiState.value,
             )
         }

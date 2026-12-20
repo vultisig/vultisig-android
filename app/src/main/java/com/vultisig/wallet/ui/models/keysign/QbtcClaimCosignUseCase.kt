@@ -45,8 +45,7 @@ constructor(
         encryptionKeyHex: String,
     ): QbtcClaimCosignResult {
         val (btc, qbtc) = resolveQbtcClaimCoins(vault)
-        val messageHashHex =
-            computeQbtcClaimMessageHash(btc.address, btc.hexPublicKey, qbtc.address)
+        val messageHashHex = computeQbtcClaimMessageHash(btc.address, qbtc.address)
         val session =
             qbtcClaimPeerRoundRunner.coSign(
                 vault = vault,

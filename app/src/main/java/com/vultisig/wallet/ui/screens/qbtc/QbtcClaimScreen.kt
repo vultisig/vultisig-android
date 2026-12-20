@@ -526,9 +526,7 @@ private fun ClaimBlockedScreen(
 private fun ClaimErrorScreen(error: QbtcClaimError, onRetry: () -> Unit, onBack: () -> Unit) {
     val message =
         when (error) {
-            QbtcClaimError.INVALID_BTC_PUBLIC_KEY ->
-                stringResource(R.string.qbtc_claim_error_invalid_btc_key)
-            QbtcClaimError.PROOF_HASH_MISMATCH ->
+            QbtcClaimError.PROOF_MISMATCH ->
                 stringResource(R.string.qbtc_claim_error_proof_mismatch)
             QbtcClaimError.BROADCAST_UNAVAILABLE ->
                 stringResource(R.string.qbtc_claim_error_broadcast_unavailable)

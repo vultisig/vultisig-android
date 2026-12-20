@@ -46,9 +46,13 @@ constructor(
 ) : LoadClaimableQbtcUtxosUseCase {
 
     override suspend fun invoke(btcAddress: String): QbtcClaimLoadResult {
-        // Address-type guard up front — P2TR / testnet fail before any network call.
+        // Address-type guard up front: anything but P2PKH / P2WPKH (and testnet or malformed
+        // addresses) fails before any network call, since the claim digest refuses it later.
         try {
-            BtcAddressType.detect(btcAddress)
+            val type = BtcAddressType.detect(btcAddress)
+            if (!type.isClaimable) {
+                throw UnsupportedBtcAddressException("QBTC claims don't support $type addresses")
+            }
         } catch (e: UnsupportedBtcAddressException) {
             return QbtcClaimLoadResult.Blocked(
                 QbtcClaimBlockedReason.UnsupportedBtcAddress(e.message.orEmpty())

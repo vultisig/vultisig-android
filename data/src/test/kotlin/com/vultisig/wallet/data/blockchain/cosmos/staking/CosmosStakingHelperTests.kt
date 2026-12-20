@@ -312,12 +312,12 @@ class CosmosStakingHelperTests {
                 gasLimit = FX.GAS_LIMIT,
                 feeDenom = FX.DENOM,
                 feeAmount = FX.FEE_AMOUNT,
-                pubKeyTypeUrl = "/cosmos.crypto.mldsa.PubKey",
+                pubKeyTypeUrl = "/cosmos.crypto.mldsa65.PubKey",
             )
         val signerInfo =
             ProtoParser.parseFields(ProtoParser.bytes(1, ProtoParser.parseFields(authInfo)))
         val pubKeyAny = ProtoParser.parseFields(ProtoParser.bytes(1, signerInfo))
-        assertEquals("/cosmos.crypto.mldsa.PubKey", ProtoParser.string(1, pubKeyAny))
+        assertEquals("/cosmos.crypto.mldsa65.PubKey", ProtoParser.string(1, pubKeyAny))
         // The full ML-DSA key bytes survive intact in the inner PubKey `{ key(1, bytes) }`.
         assertContentEquals(
             mldsaPubKey,

@@ -17,7 +17,12 @@ class QBTCTransactionHelper {
         private const val DENOM = "qbtc"
         // Higher than typical Cosmos chains — ML-DSA-65 signatures are ~3.3 KB
         internal const val GAS_LIMIT = 300_000L
-        internal const val PUB_KEY_TYPE_URL = "/cosmos.crypto.mldsa.PubKey"
+        internal const val PUB_KEY_TYPE_URL = "/cosmos.crypto.mldsa65.PubKey"
+        /**
+         * QBTC's custom sign mode: the chain verifies the ML-DSA signature over SHA256(SignDoc),
+         * which is the digest [getPreSignedImageHash] hands to keysign.
+         */
+        internal const val SIGN_MODE: Long = 1000L
         private const val MSG_SEND_TYPE_URL = "/cosmos.bank.v1beta1.MsgSend"
         private const val MSG_IBC_TRANSFER_TYPE_URL = "/ibc.applications.transfer.v1.MsgTransfer"
         private const val MSG_VOTE_TYPE_URL = "/cosmos.gov.v1beta1.MsgVote"
@@ -55,7 +60,8 @@ class QBTCTransactionHelper {
      * proto, so every co-signing device reconstructs the identical SignDoc hash — consume them
      * verbatim, never rebuild, to keep the signed bytes byte-exact.
      *
-     * QBTC signs only in SIGN_MODE_DIRECT; ML-DSA has no legacy amino mode (the browser extension
+     * QBTC signs only direct SignDocs (in its own sign mode, [SIGN_MODE]); ML-DSA has no legacy
+     * amino mode (the browser extension
      * and the chain both reject amino for QBTC), so a dApp [KeysignPayload.signAmino] payload is
      * invalid — fail loudly instead of silently rebuilding it as a `MsgSend` to the `qbtcvaloper…`
      * validator, which the chain would reject as an invalid `to` address (cf. the Terra dApp-amino
@@ -67,7 +73,7 @@ class QBTCTransactionHelper {
                 decodeBase64(signDirect.authInfoBytes, "authInfoBytes")
         }
         check(keysignPayload.signAmino == null) {
-            "QBTC dApp signing requires SIGN_MODE_DIRECT; amino (signAmino) is unsupported for ML-DSA"
+            "QBTC dApp signing requires a direct SignDoc; amino (signAmino) is unsupported for ML-DSA"
         }
         return buildTxBody(keysignPayload) to buildAuthInfo(keysignPayload)
     }
@@ -301,7 +307,7 @@ class QBTCTransactionHelper {
 
     private fun buildModeInfo(): ByteArray {
         val single = mutableListOf<Byte>()
-        single.addAll(protoVarint(1, 1)) // SIGN_MODE_DIRECT
+        single.addAll(protoVarint(1, SIGN_MODE))
         val result = mutableListOf<Byte>()
         result.addAll(protoBytes(1, single.toByteArray()))
         return result.toByteArray()
