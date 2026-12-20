@@ -258,6 +258,16 @@ internal class JoinSwapSwapKitFeeTest {
         join(statedFeePayload()).depositAddress shouldBe null
     }
 
+    @Test
+    fun `names no payout address, since a SwapKit payload does not carry the recipient`() =
+        runTest {
+            stub()
+
+            // #6212: SwapKit takes a custom recipient at quote time and the payload omits it, so
+            // the vault's own address here could be wrong. No row beats a wrong one.
+            join(statedFeePayload()).payoutAddress shouldBe null
+        }
+
     private fun statedFeePayload() =
         payload(swapFee = "13000000", swapFeeChain = "Tron", swapFeeDecimals = 6)
 

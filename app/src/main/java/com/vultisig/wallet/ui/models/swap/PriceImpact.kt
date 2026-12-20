@@ -17,27 +17,26 @@ internal enum class PriceImpactLevel {
 /** Formatted price-impact percentage (e.g. `-1.33%`) and its [PriceImpactLevel]. */
 internal data class PriceImpactDisplay(val percent: String, val level: PriceImpactLevel)
 
-// iOS bands (on the negated, display-oriented impact): > -1% Good, > -3% Average, else High.
-private val GOOD_THRESHOLD = BigDecimal("-0.01")
-private val AVERAGE_THRESHOLD = BigDecimal("-0.03")
+// iOS bands (on the negated, display-oriented percentage): > -1% Good, > -3% Average, else High.
+private val GOOD_THRESHOLD_PERCENT = BigDecimal("-1")
+private val AVERAGE_THRESHOLD_PERCENT = BigDecimal("-3")
 
 /**
  * Formats a fractional price [impact] (e.g. `0.0133` == 1.33%) into a signed percentage string and
  * its quality tier, or null when no impact is available. Mirrors iOS `SwapCryptoLogic`: the node
  * reports a positive slippage, so the value is negated for display (a swap costs the user output),
- * and a leading `+`/`-` makes the direction explicit.
+ * with `+` for gains, `-` for losses, and no sign for `0.00%`.
  */
 internal fun formatPriceImpact(impact: BigDecimal?): PriceImpactDisplay? {
     if (impact == null) return null
     val displayImpact = impact.negate()
     val percentValue = displayImpact.multiply(BigDecimal(100)).setScale(2, RoundingMode.HALF_UP)
-    // "%.2f" already carries the minus sign for negatives; only positives need an explicit "+".
-    val sign = if (percentValue.signum() < 0) "" else "+"
+    val sign = if (percentValue.signum() > 0) "+" else ""
     val percent = String.format(Locale.US, "%s%.2f%%", sign, percentValue)
     val level =
         when {
-            displayImpact > GOOD_THRESHOLD -> PriceImpactLevel.GOOD
-            displayImpact > AVERAGE_THRESHOLD -> PriceImpactLevel.AVERAGE
+            percentValue > GOOD_THRESHOLD_PERCENT -> PriceImpactLevel.GOOD
+            percentValue > AVERAGE_THRESHOLD_PERCENT -> PriceImpactLevel.AVERAGE
             else -> PriceImpactLevel.HIGH
         }
     return PriceImpactDisplay(percent, level)

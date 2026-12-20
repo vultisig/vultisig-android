@@ -17,9 +17,13 @@ import com.vultisig.wallet.data.api.models.cosmos.THORChainAccountValue
 import com.vultisig.wallet.data.api.models.quotes.THORChainSwapQuoteDeserialized
 import com.vultisig.wallet.data.api.models.quotes.THORChainSwapQuoteError
 import com.vultisig.wallet.data.api.models.quotes.ThorChainSwapQuoteRequest
+import com.vultisig.wallet.data.api.models.thorchain.AffiliateHistoryJson
 import com.vultisig.wallet.data.api.models.thorchain.BlockNumber
 import com.vultisig.wallet.data.api.models.thorchain.BondedNodesResponse
 import com.vultisig.wallet.data.api.models.thorchain.ChurnEntry
+import com.vultisig.wallet.data.api.models.thorchain.MIDGARD_ACTIONS_PAGE_LIMIT
+import com.vultisig.wallet.data.api.models.thorchain.MidgardUnbondAction
+import com.vultisig.wallet.data.api.models.thorchain.MidgardUnbondActionsResponse
 import com.vultisig.wallet.data.api.models.thorchain.MergeAccount
 import com.vultisig.wallet.data.api.models.thorchain.MidgardHealth
 import com.vultisig.wallet.data.api.models.thorchain.MidgardNetworkData
@@ -148,6 +152,9 @@ interface ThorChainApi {
 
     suspend fun getReferralCodeInfo(code: String): ThorOwnerData
 
+    /** Lifetime affiliate fees earned by [thorname], in RUNE base units (1e8). */
+    suspend fun getAffiliateEarnedRune(thorname: String): BigInteger
+
     suspend fun getReferralCodesByAddress(address: String): List<String>
 
     suspend fun getLastBlock(): Long
@@ -168,6 +175,17 @@ interface ThorChainApi {
     suspend fun getNodeDetailsAtHeight(nodeAddress: String, height: Long): NodeDetailsResponse
 
     suspend fun getChurns(): List<ChurnEntry>
+
+    /**
+     * The newest [MIDGARD_ACTIONS_PAGE_LIMIT] unbonds involving [address] at heights from
+     * [fromHeight] up to, not including, [beforeHeight] (no upper bound when null), newest first.
+     * Asked by node address, this includes unbonds the operator sent for its providers.
+     */
+    suspend fun getUnbondActions(
+        address: String,
+        fromHeight: Long,
+        beforeHeight: Long?,
+    ): List<MidgardUnbondAction>
 
     suspend fun getChurnInterval(): Long
 
@@ -647,6 +665,17 @@ constructor(
         return response.bodyOrThrow<ThorOwnerData>()
     }
 
+    override suspend fun getAffiliateEarnedRune(thorname: String): BigInteger =
+        httpClient
+            .get("$MIDGARD_URL/history/affiliate") {
+                parameter("thorname", thorname)
+                header(X_CLIENT_ID_HEADER, X_CLIENT_ID_VALUE)
+            }
+            .bodyOrThrow<AffiliateHistoryJson>()
+            .meta
+            .volume
+            .toBigInteger()
+
     override suspend fun getReferralCodesByAddress(address: String): List<String> {
         val response =
             httpClient.get("$MIDGARD_URL/thorname/rlookup/$address") {
@@ -789,6 +818,23 @@ constructor(
             .get(url) { header(X_CLIENT_ID_HEADER, X_CLIENT_ID_VALUE) }
             .bodyOrThrow<List<ChurnEntry>>()
     }
+
+    override suspend fun getUnbondActions(
+        address: String,
+        fromHeight: Long,
+        beforeHeight: Long?,
+    ): List<MidgardUnbondAction> =
+        httpClient
+            .get("$MIDGARD_URL/actions") {
+                header(X_CLIENT_ID_HEADER, X_CLIENT_ID_VALUE)
+                parameter("address", address)
+                parameter("type", "unbond")
+                parameter("limit", MIDGARD_ACTIONS_PAGE_LIMIT)
+                parameter("fromHeight", fromHeight)
+                beforeHeight?.let { parameter("height", it) }
+            }
+            .bodyOrThrow<MidgardUnbondActionsResponse>()
+            .actions
 
     override suspend fun getChurnInterval(): Long {
         val url = "$THORNODE_BASE/thorchain/mimir/key/CHURNINTERVAL"

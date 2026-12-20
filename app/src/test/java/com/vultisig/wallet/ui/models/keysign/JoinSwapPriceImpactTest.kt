@@ -157,7 +157,7 @@ internal class JoinSwapPriceImpactTest {
                 )
 
         val swap = tx.transactionTypeUiModel as TransactionTypeUiModel.Swap
-        swap.swapTransactionUiModel.priceImpactPercent shouldBe "+0.00%"
+        swap.swapTransactionUiModel.priceImpactPercent shouldBe "0.00%"
         swap.swapTransactionUiModel.priceImpactLevel shouldBe PriceImpactLevel.GOOD
     }
 

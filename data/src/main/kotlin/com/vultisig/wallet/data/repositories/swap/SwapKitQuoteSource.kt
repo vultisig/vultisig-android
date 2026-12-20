@@ -254,8 +254,10 @@ constructor(
         // both as `outUSD / inUSD - 1` (negative == the user receives less), while [SwapQuote]
         // carries THORChain's `slippage_bps` convention (positive == cost), so negate once here.
         val priceImpact =
-            (best.meta?.priceImpact?.let { BigDecimal.valueOf(it) }
-                    ?: best.totalSlippageBps?.let { BigDecimal.valueOf(it).movePointLeft(4) })
+            (best.meta?.priceImpact?.takeIf { it.isFinite() }?.let { BigDecimal.valueOf(it) }
+                    ?: best.totalSlippageBps
+                        ?.takeIf { it.isFinite() }
+                        ?.let { BigDecimal.valueOf(it).movePointLeft(4) })
                 ?.negate()
 
         // EVM + Solana ride the EVMSwapQuoteJson envelope (Solana signers pull the base64 blob
