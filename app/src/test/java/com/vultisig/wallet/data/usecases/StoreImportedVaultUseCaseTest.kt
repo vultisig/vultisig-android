@@ -82,7 +82,7 @@ internal class StoreImportedVaultUseCaseTest {
         coEvery { chainAccountAddressRepository.getAddress(any<Coin>(), any<Vault>()) } returns
             Pair("qbtc1address", "qbtc-derived-pubkey")
 
-        useCase(testVault(pubKeyMLDSA = "mldsa-pubkey"), "share1of2-test.bak")
+        useCase(testVault(pubKeyMLDSA = MLDSA65_PUB_KEY), "share1of2-test.bak")
 
         val token = slot<Coin>()
         coVerify { vaultRepository.addTokenToVault("test-vault-id", capture(token)) }
@@ -95,6 +95,14 @@ internal class StoreImportedVaultUseCaseTest {
     fun `storing a vault without MLDSA leaves QBTC alone`() = runTest {
         useCase(testVault(), "share1of2-test.bak")
 
+        coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
+    }
+
+    @Test
+    fun `storing a vault with only an ML-DSA-44 key leaves QBTC alone`() = runTest {
+        useCase(testVault(pubKeyMLDSA = MLDSA44_PUB_KEY), "share1of2-test.bak")
+
+        coVerify(exactly = 0) { chainAccountAddressRepository.getAddress(any<Coin>(), any()) }
         coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
     }
 
@@ -118,7 +126,7 @@ internal class StoreImportedVaultUseCaseTest {
         coEvery { chainAccountAddressRepository.getAddress(any<Coin>(), any<Vault>()) } throws
             RuntimeException("derivation failed")
 
-        useCase(testVault(pubKeyMLDSA = "mldsa-pub-key"), "vault.bak").id shouldBe "test-vault-id"
+        useCase(testVault(pubKeyMLDSA = MLDSA65_PUB_KEY), "vault.bak").id shouldBe "test-vault-id"
     }
 
     /** The save is the point of no return, so its failure has to reach the caller. */
@@ -127,5 +135,10 @@ internal class StoreImportedVaultUseCaseTest {
         coEvery { saveVault(any(), false) } throws DuplicateVaultException()
 
         assertFailsWith<DuplicateVaultException> { useCase(testVault(), "vault.bak") }
+    }
+
+    private companion object {
+        val MLDSA65_PUB_KEY = "ab".repeat(1952)
+        val MLDSA44_PUB_KEY = "cd".repeat(1312)
     }
 }
