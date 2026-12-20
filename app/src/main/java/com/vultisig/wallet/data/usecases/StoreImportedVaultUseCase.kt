@@ -3,6 +3,7 @@ package com.vultisig.wallet.data.usecases
 import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.models.SigningLibType
 import com.vultisig.wallet.data.models.Vault
+import com.vultisig.wallet.data.models.isMldsa65PublicKey
 import com.vultisig.wallet.data.repositories.ChainAccountAddressRepository
 import com.vultisig.wallet.data.repositories.VaultDataStoreRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
@@ -43,7 +44,7 @@ constructor(
         runBestEffort("Failed to set backup status") {
             vaultDataStoreRepository.setBackupStatus(adjusted.id, true)
         }
-        if (adjusted.pubKeyMLDSA.isNotBlank()) attachQbtcToken(adjusted)
+        if (isMldsa65PublicKey(adjusted.pubKeyMLDSA)) attachQbtcToken(adjusted)
 
         return adjusted
     }
