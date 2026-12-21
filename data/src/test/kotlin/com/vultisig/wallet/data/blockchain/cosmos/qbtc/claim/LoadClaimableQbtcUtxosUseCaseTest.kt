@@ -182,6 +182,42 @@ class LoadClaimableQbtcUtxosUseCaseTest {
         assertEquals(listOf(mature), chain.filteredArgument)
     }
 
+    @Test
+    fun `maturity threshold comes from the chain param`() = runTest {
+        // Governance lowered MinUtxoConfirmationBlocks to 10: 11 confirmations is now mature.
+        val mature = utxoWith(11)
+        val result =
+            useCase(FakeChainService(minConfirmations = 10), FakeUtxosService(listOf(mature)))
+                .invoke(p2wpkh)
+        assertEquals(listOf(mature), (result as QbtcClaimLoadResult.Available).utxos)
+    }
+
+    @Test
+    fun `maturing result carries the chain threshold`() = runTest {
+        val immature = utxoWith(150)
+        val result =
+            useCase(FakeChainService(minConfirmations = 200), FakeUtxosService(listOf(immature)))
+                .invoke(p2wpkh)
+        val maturing = result as QbtcClaimLoadResult.Maturing
+        assertEquals(listOf(immature), maturing.utxos)
+        assertEquals(200L, maturing.minConfirmations)
+    }
+
+    @Test
+    fun `threshold query failure falls back to the default`() = runTest {
+        val immature = utxoWith(144)
+        val result =
+            useCase(
+                    FakeChainService(minConfirmationsError = RuntimeException("net")),
+                    FakeUtxosService(listOf(immature)),
+                )
+                .invoke(p2wpkh)
+        assertEquals(
+            QbtcClaimConfig.DEFAULT_MIN_UTXO_CONFIRMATION_BLOCKS,
+            (result as QbtcClaimLoadResult.Maturing).minConfirmations,
+        )
+    }
+
     private fun useCase(chain: FakeChainService, utxos: FakeUtxosService) =
         LoadClaimableQbtcUtxosUseCaseImpl(chain, utxos)
 
@@ -189,6 +225,8 @@ class LoadClaimableQbtcUtxosUseCaseTest {
         private val disabled: Boolean = false,
         private val disabledError: Throwable? = null,
         private val dropsAll: Boolean = false,
+        private val minConfirmations: Long = 144,
+        private val minConfirmationsError: Throwable? = null,
     ) : QbtcClaimChainService {
         var disabledCalls = 0
         var filteredArgument: List<ClaimableUtxo>? = null
@@ -197,6 +235,11 @@ class LoadClaimableQbtcUtxosUseCaseTest {
             disabledCalls++
             disabledError?.let { throw it }
             return disabled
+        }
+
+        override suspend fun getMinUtxoConfirmationBlocks(): Long {
+            minConfirmationsError?.let { throw it }
+            return minConfirmations
         }
 
         // Records what it was asked to cross-check. Identity filter by default — the use-case test

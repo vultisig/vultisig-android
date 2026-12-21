@@ -1757,7 +1757,7 @@
     <string name="qbtc_claim_utxo_block_format">Confermato · %1$d blocchi fa</string>
     <string name="qbtc_claim_utxo_pending">In sospeso</string>
     <string name="qbtc_claim_maturing_title">Il tuo BTC sta ancora maturando</string>
-    <string name="qbtc_claim_maturing_detail">Gli UTXO richiedono 144 conferme prima di poter essere riscossi come QBTC. I tuoi fondi sono al sicuro.</string>
+    <string name="qbtc_claim_maturing_detail">Gli UTXO richiedono %1$d conferme prima di poter essere riscossi come QBTC. I tuoi fondi sono al sicuro.</string>
     <string name="qbtc_claim_maturing_section">UTXO in maturazione</string>
     <string name="qbtc_claim_maturing_confirmations_label">conferme</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d blocchi</string>

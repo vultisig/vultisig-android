@@ -1769,7 +1769,7 @@
     <string name="qbtc_claim_utxo_block_format">Подтверждено · %1$d бл. назад</string>
     <string name="qbtc_claim_utxo_pending">Ожидание</string>
     <string name="qbtc_claim_maturing_title">Ваш BTC ещё созревает</string>
-    <string name="qbtc_claim_maturing_detail">UTXO требуется 144 подтверждения, прежде чем их можно будет получить в виде QBTC. Ваши средства в безопасности.</string>
+    <string name="qbtc_claim_maturing_detail">UTXO требуется %1$d подтверждения, прежде чем их можно будет получить в виде QBTC. Ваши средства в безопасности.</string>
     <string name="qbtc_claim_maturing_section">Созревающие UTXO</string>
     <string name="qbtc_claim_maturing_confirmations_label">подтверждений</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d бл.</string>

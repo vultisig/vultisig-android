@@ -20,10 +20,11 @@ sealed interface QbtcClaimLoadResult {
 
     /**
      * No UTXO is claimable yet, but one or more are still maturing (claimable on-chain, just short
-     * of [QbtcClaimConfig.MIN_CLAIM_CONFIRMATIONS]). Surfaced so the UI can explain the wait
-     * instead of implying nothing is claimable.
+     * of [minConfirmations], the chain's `MinUtxoConfirmationBlocks`). Surfaced so the UI can
+     * explain the wait instead of implying nothing is claimable.
      */
-    data class Maturing(val utxos: List<ClaimableUtxo>) : QbtcClaimLoadResult
+    data class Maturing(val utxos: List<ClaimableUtxo>, val minConfirmations: Long) :
+        QbtcClaimLoadResult
 
     data class Blocked(val reason: QbtcClaimBlockedReason) : QbtcClaimLoadResult
 }
@@ -75,6 +76,8 @@ constructor(
             return QbtcClaimLoadResult.Blocked(QbtcClaimBlockedReason.KillSwitchClosed)
         }
 
+        val minConfirmations = fetchMinConfirmations()
+
         val (claimableMature, maturing) =
             try {
                 val candidates = utxosService.fetchClaimableCandidates(btcAddress)
@@ -85,7 +88,7 @@ constructor(
                 // never reach the Maturing branch — the screen would fall back to the generic
                 // "nothing to claim". Only the mature set is worth cross-checking for
                 // already-claimed / not-indexed; maturing ones surface straight from Blockchair.
-                val (matureCandidates, maturingCandidates) = candidates.partition { it.isMature }
+                val (matureCandidates, maturingCandidates) = candidates.partition { it.isMature(minConfirmations) }
                 chainService.filterClaimable(matureCandidates) to maturingCandidates
             } catch (e: CancellationException) {
                 throw e
@@ -98,8 +101,27 @@ constructor(
 
         return when {
             claimableMature.isNotEmpty() -> QbtcClaimLoadResult.Available(claimableMature)
-            maturing.isNotEmpty() -> QbtcClaimLoadResult.Maturing(maturing)
+            maturing.isNotEmpty() -> QbtcClaimLoadResult.Maturing(maturing, minConfirmations)
             else -> QbtcClaimLoadResult.Blocked(QbtcClaimBlockedReason.NoUtxos)
         }
     }
+
+    /**
+     * Reads the chain's `MinUtxoConfirmationBlocks`. On failure falls back to the chain default:
+     * the threshold only decides which UTXOs are offered vs. shown as maturing, and the chain
+     * enforces the real value on every claim, so a stale fallback can't make a claim succeed.
+     */
+    private suspend fun fetchMinConfirmations(): Long =
+        try {
+            chainService.getMinUtxoConfirmationBlocks()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(
+                e,
+                "QBTC MinUtxoConfirmationBlocks query failed; using default %d",
+                QbtcClaimConfig.DEFAULT_MIN_UTXO_CONFIRMATION_BLOCKS,
+            )
+            QbtcClaimConfig.DEFAULT_MIN_UTXO_CONFIRMATION_BLOCKS
+        }
 }
