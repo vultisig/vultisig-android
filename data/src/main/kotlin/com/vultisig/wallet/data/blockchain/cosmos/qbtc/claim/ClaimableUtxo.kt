@@ -15,9 +15,10 @@ data class ClaimableUtxo(
 )
 
 /**
- * True when the UTXO has enough confirmations to be claimable. The chain requires strictly more
- * than [QbtcClaimConfig.MIN_CLAIM_CONFIRMATIONS], so a `null` count (mempool / unknown tip) is
+ * True when the UTXO has enough confirmations to be claimable. The chain accepts a claim once
+ * `processed height >= utxo height + minConfirmations`; with [confirmations] counting the UTXO's own
+ * block, that is strictly more than [minConfirmations]. A `null` count (mempool / unknown tip) is
  * treated as immature — fail closed.
  */
-internal val ClaimableUtxo.isMature: Boolean
-    get() = confirmations != null && confirmations > QbtcClaimConfig.MIN_CLAIM_CONFIRMATIONS
+internal fun ClaimableUtxo.isMature(minConfirmations: Long): Boolean =
+    confirmations != null && confirmations > minConfirmations

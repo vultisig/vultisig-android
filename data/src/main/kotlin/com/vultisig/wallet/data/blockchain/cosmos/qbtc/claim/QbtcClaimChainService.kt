@@ -41,6 +41,13 @@ internal interface QbtcClaimChainService {
     suspend fun isClaimWithProofDisabled(): Boolean
 
     /**
+     * The chain's `MinUtxoConfirmationBlocks` param: how many Bitcoin blocks past a UTXO's own block
+     * the chain must process before the UTXO can be claimed. Returns the governance override when
+     * one is set.
+     */
+    suspend fun getMinUtxoConfirmationBlocks(): Long
+
+    /**
      * Drops UTXOs the chain has already paid out or never indexed, and rewrites each survivor's
      * amount to the chain's remaining `entitled_amount`. Input order is preserved. Transient
      * per-UTXO errors fail OPEN — the UTXO is kept at its original amount rather than silently
@@ -61,6 +68,15 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
             response.param.value.toIntOrNull()
                 ?: error("Invalid ClaimWithProofDisabled value: ${response.param.value}")
         return value > 0
+    }
+
+    override suspend fun getMinUtxoConfirmationBlocks(): Long {
+        val response =
+            httpClient
+                .get("${QbtcNetworkConfig.REST_URL}/qbtc/v1/params/MinUtxoConfirmationBlocks")
+                .bodyOrThrow<QbtcParamResponseJson>()
+        return response.param.value.toLongOrNull()
+            ?: error("Invalid MinUtxoConfirmationBlocks value: ${response.param.value}")
     }
 
     override suspend fun filterClaimable(utxos: List<ClaimableUtxo>): List<ClaimableUtxo> =

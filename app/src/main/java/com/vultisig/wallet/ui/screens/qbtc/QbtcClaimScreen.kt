@@ -375,7 +375,7 @@ private fun MaturingContent(state: QbtcClaimUiState.Maturing) {
                     QbtcClaimHeroCard(totalEligibleSats = 0L)
                     ClaimTabHeader()
                 }
-                MaturingInfoCard()
+                MaturingInfoCard(state.minConfirmations)
                 Text(
                     text = stringResource(R.string.qbtc_claim_maturing_section),
                     style = Theme.brockmann.supplementary.footnote,
@@ -390,7 +390,7 @@ private fun MaturingContent(state: QbtcClaimUiState.Maturing) {
 }
 
 @Composable
-private fun MaturingInfoCard() {
+private fun MaturingInfoCard(minConfirmations: Long) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -412,7 +412,7 @@ private fun MaturingInfoCard() {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = stringResource(R.string.qbtc_claim_maturing_detail),
+            text = stringResource(R.string.qbtc_claim_maturing_detail, minConfirmations),
             style = Theme.brockmann.supplementary.footnote,
             color = Theme.v2.colors.text.tertiary,
             textAlign = TextAlign.Center,

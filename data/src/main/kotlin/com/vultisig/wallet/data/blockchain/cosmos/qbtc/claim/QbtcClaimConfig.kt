@@ -9,10 +9,11 @@ object QbtcClaimConfig {
     const val MAX_CLAIM_UTXOS = 50
 
     /**
-     * The chain rejects a claim unless the funding UTXO has strictly more than this many
-     * confirmations ("no valid claimable UTXOs found"), so the client filters immature UTXOs out.
+     * Fallback for the chain's `MinUtxoConfirmationBlocks` param, used only when the param query
+     * fails. Governance can override the param, so the live value is always read from the chain
+     * via [QbtcClaimChainService.getMinUtxoConfirmationBlocks].
      */
-    const val MIN_CLAIM_CONFIRMATIONS = 144L
+    const val DEFAULT_MIN_UTXO_CONFIRMATION_BLOCKS = 144L
 
     /** Proof generation is a slow PLONK prover — allow up to 5 minutes. */
     const val PROOF_SERVICE_TIMEOUT_MS = 300_000L

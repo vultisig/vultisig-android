@@ -195,7 +195,8 @@ internal class QbtcClaimViewModelTest {
                             amount = 25_000_000,
                             confirmations = null,
                         ),
-                    )
+                    ),
+                    minConfirmations = 144,
                 )
 
             val vm = viewModel()
@@ -207,6 +208,7 @@ internal class QbtcClaimViewModelTest {
             assertEquals(32L, state.utxos[0].remainingBlocks)
             assertEquals("0/144", state.utxos[1].confirmationsCount)
             assertEquals(144L, state.utxos[1].remainingBlocks)
+            assertEquals(144L, state.minConfirmations)
         }
 
     @Test

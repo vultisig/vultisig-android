@@ -1745,7 +1745,7 @@
     <string name="qbtc_claim_utxo_block_format">Bevestigd · %1$d blokken geleden</string>
     <string name="qbtc_claim_utxo_pending">In behandeling</string>
     <string name="qbtc_claim_maturing_title">Je BTC is nog aan het rijpen</string>
-    <string name="qbtc_claim_maturing_detail">UTXO\'s hebben 144 bevestigingen nodig voordat ze als QBTC kunnen worden geclaimd. Je tegoed is veilig.</string>
+    <string name="qbtc_claim_maturing_detail">UTXO\'s hebben %1$d bevestigingen nodig voordat ze als QBTC kunnen worden geclaimd. Je tegoed is veilig.</string>
     <string name="qbtc_claim_maturing_section">Rijpende UTXO\'s</string>
     <string name="qbtc_claim_maturing_confirmations_label">bevestigingen</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d blokken</string>

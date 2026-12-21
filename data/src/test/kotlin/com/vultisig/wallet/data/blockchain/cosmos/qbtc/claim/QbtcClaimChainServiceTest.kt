@@ -58,6 +58,22 @@ class QbtcClaimChainServiceTest {
     }
 
     @Test
+    fun `getMinUtxoConfirmationBlocks reads the chain param`() = runTest {
+        var requestedPath = ""
+        val value =
+            QbtcClaimChainServiceImpl(
+                    client { path ->
+                        requestedPath = path
+                        HttpStatusCode.OK to
+                            """{"param":{"key":"MinUtxoConfirmationBlocks","value":"72"}}"""
+                    }
+                )
+                .getMinUtxoConfirmationBlocks()
+        assertEquals(72L, value)
+        assertTrue(requestedPath.endsWith("/qbtc/v1/params/MinUtxoConfirmationBlocks"))
+    }
+
+    @Test
     fun `filterClaimable rewrites amounts, drops claimed and not-indexed, and fails open`() =
         runTest {
             val claimableTxid = "aa".repeat(32)
