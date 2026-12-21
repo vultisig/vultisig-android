@@ -8,7 +8,7 @@
     <string name="vault_settings_reshare_title">Ponovno podijeli</string>
     <string name="vault_settings_reshare_subtitle">Ponovno podijelite trezor s novom skupinom uređaja</string>
     <string name="vault_settings_dilithium_keygen_title">Postkvantni ključ</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">Generiraj MLDSA-44 ključ za otpornost na kvantna računala</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">Generiraj MLDSA-65 ključ za otpornost na kvantna računala</string>
     <string name="vault_settings_delete_title">Izbriši</string>
     <string name="vault_settings_security_title">On-chain sigurnost</string>
     <string name="vault_settings_security_subtitle">Upravljajte svojom on-chain sigurnošću</string>
@@ -1764,7 +1764,7 @@
     <string name="qbtc_claim_utxo_block_format">Potvrđeno · prije %1$d blokova</string>
     <string name="qbtc_claim_utxo_pending">Na čekanju</string>
     <string name="qbtc_claim_maturing_title">Vaš BTC još uvijek sazrijeva</string>
-    <string name="qbtc_claim_maturing_detail">UTXO-ovi trebaju 144 potvrde prije nego što se mogu preuzeti kao QBTC. Vaša su sredstva sigurna.</string>
+    <string name="qbtc_claim_maturing_detail">UTXO-ovi trebaju %1$d potvrde prije nego što se mogu preuzeti kao QBTC. Vaša su sredstva sigurna.</string>
     <string name="qbtc_claim_maturing_section">UTXO-ovi koji sazrijevaju</string>
     <string name="qbtc_claim_maturing_confirmations_label">potvrde</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d blokova</string>
@@ -1780,7 +1780,6 @@
     <string name="qbtc_claim_failed_to_load_title">Nije moguće učitati UTXO-ove za preuzimanje</string>
     <string name="qbtc_claim_no_utxos_title">Ništa za preuzimanje</string>
     <string name="qbtc_claim_no_utxos_detail">Nemate Bitcoin UTXO-ove prihvatljive za preuzimanje kao QBTC.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Nevažeći javni Bitcoin ključ.</string>
     <string name="qbtc_claim_error_proof_mismatch">Servis za dokaze vratio je nepodudarne podatke. Preuzimanje nije poslano.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">Preuzimanje nije moglo biti emitirano. Molimo pokušajte ponovno kasnije.</string>
     <string name="qbtc_claim_error_pairing_timeout">Drugi uređaj nije se pridružio na vrijeme. Provjerite jesu li oba uređaja povezana i pokušajte ponovno.</string>

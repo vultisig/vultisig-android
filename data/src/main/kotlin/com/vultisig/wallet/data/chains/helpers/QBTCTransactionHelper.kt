@@ -15,9 +15,14 @@ class QBTCTransactionHelper {
 
     companion object {
         private const val DENOM = "qbtc"
-        // Higher than typical Cosmos chains — ML-DSA-44 signatures are ~2.4 KB
+        // Higher than typical Cosmos chains — ML-DSA-65 signatures are ~3.3 KB
         internal const val GAS_LIMIT = 300_000L
-        internal const val PUB_KEY_TYPE_URL = "/cosmos.crypto.mldsa.PubKey"
+        internal const val PUB_KEY_TYPE_URL = "/cosmos.crypto.mldsa65.PubKey"
+        /**
+         * QBTC's custom sign mode: the chain verifies the ML-DSA signature over SHA256(SignDoc),
+         * which is the digest [getPreSignedImageHash] hands to keysign.
+         */
+        internal const val SIGN_MODE: Long = 1000L
         private const val MSG_SEND_TYPE_URL = "/cosmos.bank.v1beta1.MsgSend"
         private const val MSG_IBC_TRANSFER_TYPE_URL = "/ibc.applications.transfer.v1.MsgTransfer"
         private const val MSG_VOTE_TYPE_URL = "/cosmos.gov.v1beta1.MsgVote"
@@ -55,7 +60,8 @@ class QBTCTransactionHelper {
      * proto, so every co-signing device reconstructs the identical SignDoc hash — consume them
      * verbatim, never rebuild, to keep the signed bytes byte-exact.
      *
-     * QBTC signs only in SIGN_MODE_DIRECT; ML-DSA has no legacy amino mode (the browser extension
+     * QBTC signs only direct SignDocs (in its own sign mode, [SIGN_MODE]); ML-DSA has no legacy
+     * amino mode (the browser extension
      * and the chain both reject amino for QBTC), so a dApp [KeysignPayload.signAmino] payload is
      * invalid — fail loudly instead of silently rebuilding it as a `MsgSend` to the `qbtcvaloper…`
      * validator, which the chain would reject as an invalid `to` address (cf. the Terra dApp-amino
@@ -67,7 +73,7 @@ class QBTCTransactionHelper {
                 decodeBase64(signDirect.authInfoBytes, "authInfoBytes")
         }
         check(keysignPayload.signAmino == null) {
-            "QBTC dApp signing requires SIGN_MODE_DIRECT; amino (signAmino) is unsupported for ML-DSA"
+            "QBTC dApp signing requires a direct SignDoc; amino (signAmino) is unsupported for ML-DSA"
         }
         return buildTxBody(keysignPayload) to buildAuthInfo(keysignPayload)
     }
@@ -83,17 +89,26 @@ class QBTCTransactionHelper {
         val accountNumber: Long
         if (signDirect != null) {
             chainId = signDirect.chainId
-            // account_number is a uint64; encodeVarint only produces correct bytes for non-negative
-            // values, so reject a negative (or non-numeric) string rather than silently signing a
-            // SignDoc that differs from the relayed payload.
+            // account_number is a uint64 and QBTC assigns values above Long.MAX_VALUE, so parse
+            // unsigned and carry the raw 64 bits; encodeVarint writes them back as uint64. A
+            // negative or non-numeric string is rejected rather than signing a SignDoc that differs
+            // from the relayed payload.
             accountNumber =
-                signDirect.accountNumber.toLongOrNull()?.takeIf { it >= 0 }
+                signDirect.accountNumber.toULongOrNull()?.toLong()
                     ?: error("QBTC: invalid account number in signDirect")
         } else {
             val cosmosSpecific =
                 keysignPayload.blockChainSpecific as? BlockChainSpecific.Cosmos
                     ?: error("Invalid blockChainSpecific for QBTC")
             chainId = QbtcNetworkConfig.CHAIN_ID
+            // Low 64 bits of the uint64 account number; values above Long.MAX_VALUE come out
+            // negative here and encodeVarint writes them back unsigned.
+            require(
+                cosmosSpecific.accountNumber.signum() >= 0 &&
+                    cosmosSpecific.accountNumber.bitLength() <= 64
+            ) {
+                "QBTC: account number out of uint64 range"
+            }
             accountNumber = cosmosSpecific.accountNumber.toLong()
         }
 
@@ -301,7 +316,7 @@ class QBTCTransactionHelper {
 
     private fun buildModeInfo(): ByteArray {
         val single = mutableListOf<Byte>()
-        single.addAll(protoVarint(1, 1)) // SIGN_MODE_DIRECT
+        single.addAll(protoVarint(1, SIGN_MODE))
         val result = mutableListOf<Byte>()
         result.addAll(protoBytes(1, single.toByteArray()))
         return result.toByteArray()
@@ -366,10 +381,11 @@ class QBTCTransactionHelper {
         return protoBytes(fieldNumber, value.toByteArray(Charsets.UTF_8))
     }
 
+    /** Encodes [value]'s 64 bits as an unsigned (uint64) varint, so negative Longs take 10 bytes. */
     private fun encodeVarint(value: Long): List<Byte> {
         val result = mutableListOf<Byte>()
         var v = value
-        while (v > 0x7F) {
+        while (v and 0x7FL.inv() != 0L) {
             result.add(((v and 0x7F) or 0x80).toByte())
             v = v ushr 7
         }

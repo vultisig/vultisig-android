@@ -27,7 +27,7 @@ object CosmosStakingHelper {
      * Proto SignMode value for SIGN_MODE_DIRECT — the only mode the staking path uses. Amino is
      * reserved for legacy hardware paths and not exercised here.
      */
-    private const val SIGN_MODE_DIRECT: Long = 1L
+    const val SIGN_MODE_DIRECT: Long = 1L
 
     /**
      * Encodes a `MsgDelegate` into `Any { type_url, value }`. Wire shape of `value`: `{
@@ -130,12 +130,13 @@ object CosmosStakingHelper {
     }
 
     /**
-     * Builds the `AuthInfo` for a single-signer tx in SIGN_MODE_DIRECT.
+     * Builds the `AuthInfo` for a single-signer direct-mode tx.
      *
-     * [pubKeyTypeUrl] defaults to secp256k1 (the Terra path). QBTC passes the ML-DSA URL
-     * (`/cosmos.crypto.mldsa.PubKey`) so the post-quantum signing path reuses this single AuthInfo
-     * encoder rather than maintaining a divergent copy — only the inner `Any` type URL differs by
-     * scheme; the rest of the wire shape is pubkey-agnostic.
+     * [pubKeyTypeUrl] and [signMode] default to secp256k1 in SIGN_MODE_DIRECT (the Terra path). QBTC
+     * passes the ML-DSA-65 URL (`/cosmos.crypto.mldsa65.PubKey`) and its sign mode 1000 so the
+     * post-quantum signing path reuses this single AuthInfo encoder rather than maintaining a
+     * divergent copy — only the pubkey `Any` type URL and the mode differ by scheme; the rest of
+     * the wire shape is pubkey-agnostic.
      *
      * AuthInfo: `{ signer_infos(1, repeated), fee(2) }`. SignerInfo: `{ public_key(1, Any),
      * mode_info(2), sequence(3) }`. ModeInfo: `{ single(1) }` → Single: `{ mode(1) }`. Fee: `{
@@ -148,6 +149,7 @@ object CosmosStakingHelper {
         feeDenom: String,
         feeAmount: Long,
         pubKeyTypeUrl: String = PUBKEY_TYPE_URL,
+        signMode: Long = SIGN_MODE_DIRECT,
     ): ByteArray {
         val pubKeyInner = ByteArrayOutputStream()
         pubKeyInner.appendProtoBytes(1, pubKey)
@@ -157,7 +159,7 @@ object CosmosStakingHelper {
         pubKeyAny.appendProtoBytes(2, pubKeyInner.toByteArray())
 
         val single = ByteArrayOutputStream()
-        single.appendProtoVarint(1, SIGN_MODE_DIRECT)
+        single.appendProtoVarint(1, signMode)
         val modeInfo = ByteArrayOutputStream()
         modeInfo.appendProtoBytes(1, single.toByteArray())
 

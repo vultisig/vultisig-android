@@ -3,25 +3,19 @@ package com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * Left-zero-pads a signature component hex string to [byteLength] bytes. A value that is already at
- * or beyond the target width is returned unchanged — never truncated, since truncating a real
- * signature would corrupt it. Mirrors iOS `ClaimProofRequest.padSigHex` and vultisig-windows.
- */
-internal fun padSigHex(hex: String, byteLength: Int): String = hex.padStart(byteLength * 2, '0')
-
 @Serializable data class ClaimProofUtxoRef(val txid: String, val vout: Int)
 
 /**
  * Request body for `POST /prove`. `broadcast = true` asks the proof service to sign
- * `MsgClaimWithProof` with its own MLDSA-44 key and broadcast it (the post-qbtc#158 flow),
- * returning `tx_hash`. Field order matches the wire contract.
+ * `MsgClaimWithProof` with its own key and broadcast it (the post-qbtc#158 flow), returning
+ * `tx_hash`. Field order matches the wire contract (vultisig-sdk#2604 `generateClaimProof`).
  */
 @Serializable
 data class ClaimProofRequest(
-    @SerialName("signature_r") val signatureR: String,
-    @SerialName("signature_s") val signatureS: String,
-    @SerialName("public_key") val publicKey: String,
+    /** Base64 65-byte BIP-137 compact signature over the claim digest. */
+    val signature: String,
+    /** The P2PKH or P2WPKH address being claimed; it is part of the signed claim text. */
+    @SerialName("bitcoin_address") val bitcoinAddress: String,
     val utxos: List<ClaimProofUtxoRef>,
     @SerialName("claimer_address") val claimerAddress: String,
     @SerialName("chain_id") val chainId: String,
@@ -30,20 +24,24 @@ data class ClaimProofRequest(
     val broadcast: Boolean,
 ) {
     companion object {
-        /** Builds a request, zero-padding `r`/`s` to the proof circuit's witness widths. */
+        /** Builds a request, encoding the round's `(r, s, recid)` as a BIP-137 signature. */
         fun create(
-            rHex: String,
-            sHex: String,
-            compressedPubkeyHex: String,
+            signature: QbtcClaimBtcRoundResult,
+            bitcoinAddress: String,
             utxos: List<ClaimableUtxo>,
             claimerAddress: String,
             chainId: String,
             broadcast: Boolean = true,
         ): ClaimProofRequest =
             ClaimProofRequest(
-                signatureR = padSigHex(rHex, QbtcClaimConfig.PROOF_SERVICE_R_BYTES),
-                signatureS = padSigHex(sHex, QbtcClaimConfig.PROOF_SERVICE_S_BYTES),
-                publicKey = compressedPubkeyHex,
+                signature =
+                    QbtcClaimSignature.encode(
+                        rHex = signature.rHex,
+                        sHex = signature.sHex,
+                        recoveryIdHex = signature.recoveryIdHex,
+                        bitcoinAddress = bitcoinAddress,
+                    ),
+                bitcoinAddress = bitcoinAddress,
                 utxos = utxos.map { ClaimProofUtxoRef(it.txid, it.vout) },
                 claimerAddress = claimerAddress,
                 chainId = chainId,
@@ -53,17 +51,18 @@ data class ClaimProofRequest(
 }
 
 /**
- * Response from `POST /prove`. Under the post-qbtc#158 flow the proof service broadcasts the claim
- * tx itself and returns its [txHash]; the echoed hashes are cross-checked against locally-computed
- * values before trusting the result.
+ * Response from `POST /prove`. With `broadcast = true` the service may answer with [txHash] alone;
+ * when it also echoes the claim it proved, those fields are checked against what was signed before
+ * the result is trusted.
  */
 @Serializable
 data class ClaimProofResponse(
-    val proof: String,
-    @SerialName("message_hash") val messageHash: String,
-    @SerialName("address_hash") val addressHash: String,
-    @SerialName("qbtc_address_hash") val qbtcAddressHash: String,
     @SerialName("tx_hash") val txHash: String? = null,
+    @SerialName("message_text") val messageText: String? = null,
+    @SerialName("bitcoin_address") val bitcoinAddress: String? = null,
+    @SerialName("claimer_address") val claimerAddress: String? = null,
+    @SerialName("receiver_address") val receiverAddress: String? = null,
+    @SerialName("referrer_address") val referrerAddress: String? = null,
 )
 
 @Serializable

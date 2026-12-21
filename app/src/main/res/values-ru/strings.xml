@@ -27,7 +27,7 @@
     <string name="vault_settings_security_screen_title_content">Вы можете отключить защиту в режиме реального времени, предоставляемую Blockaid.</string>
     <string name="vault_settings_reshare_subtitle">Перераспределить доли хранилища с новым комитетом</string>
     <string name="vault_settings_dilithium_keygen_title">Постквантовый ключ</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">Создайте ключ MLDSA-44 для квантовой устойчивости</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">Создайте ключ MLDSA-65 для квантовой устойчивости</string>
     <string name="vault_settings_delete_title">Удалить</string>
     <string name="vault_settings_delete_subtitle">Безвозвратно удалите долю хранилища</string>
     <string name="vault_settings_security_title">Безопасность в сети</string>
@@ -1769,7 +1769,7 @@
     <string name="qbtc_claim_utxo_block_format">Подтверждено · %1$d бл. назад</string>
     <string name="qbtc_claim_utxo_pending">Ожидание</string>
     <string name="qbtc_claim_maturing_title">Ваш BTC ещё созревает</string>
-    <string name="qbtc_claim_maturing_detail">UTXO требуется 144 подтверждения, прежде чем их можно будет получить в виде QBTC. Ваши средства в безопасности.</string>
+    <string name="qbtc_claim_maturing_detail">UTXO требуется %1$d подтверждения, прежде чем их можно будет получить в виде QBTC. Ваши средства в безопасности.</string>
     <string name="qbtc_claim_maturing_section">Созревающие UTXO</string>
     <string name="qbtc_claim_maturing_confirmations_label">подтверждений</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d бл.</string>
@@ -1785,7 +1785,6 @@
     <string name="qbtc_claim_failed_to_load_title">Не удалось загрузить UTXO для получения</string>
     <string name="qbtc_claim_no_utxos_title">Нечего получать</string>
     <string name="qbtc_claim_no_utxos_detail">У вас нет Bitcoin UTXO, подходящих для получения в виде QBTC.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Недействительный публичный ключ Bitcoin.</string>
     <string name="qbtc_claim_error_proof_mismatch">Сервис доказательств вернул несовпадающие данные. Запрос на получение не был отправлен.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">Не удалось отправить запрос на получение. Пожалуйста, попробуйте позже.</string>
     <string name="qbtc_claim_error_pairing_timeout">Другое устройство не присоединилось вовремя. Убедитесь, что оба устройства подключены, и попробуйте ещё раз.</string>

@@ -8,7 +8,7 @@
     <string name="vault_settings_reshare_title">Reshare</string>
     <string name="vault_settings_reshare_subtitle">Esegui il reshare del vault con un nuovo comitato</string>
     <string name="vault_settings_dilithium_keygen_title">Chiave post-quantistica</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">Genera la chiave MLDSA-44 per la resistenza ai computer quantistici</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">Genera la chiave MLDSA-65 per la resistenza ai computer quantistici</string>
     <string name="vault_settings_delete_title">Elimina</string>
     <string name="vault_settings_security_title">Sicurezza On-chain</string>
     <string name="vault_settings_security_subtitle">Gestisci la tua sicurezza on-chain</string>
@@ -1757,7 +1757,7 @@
     <string name="qbtc_claim_utxo_block_format">Confermato · %1$d blocchi fa</string>
     <string name="qbtc_claim_utxo_pending">In sospeso</string>
     <string name="qbtc_claim_maturing_title">Il tuo BTC sta ancora maturando</string>
-    <string name="qbtc_claim_maturing_detail">Gli UTXO richiedono 144 conferme prima di poter essere riscossi come QBTC. I tuoi fondi sono al sicuro.</string>
+    <string name="qbtc_claim_maturing_detail">Gli UTXO richiedono %1$d conferme prima di poter essere riscossi come QBTC. I tuoi fondi sono al sicuro.</string>
     <string name="qbtc_claim_maturing_section">UTXO in maturazione</string>
     <string name="qbtc_claim_maturing_confirmations_label">conferme</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d blocchi</string>
@@ -1773,7 +1773,6 @@
     <string name="qbtc_claim_failed_to_load_title">Impossibile caricare gli UTXO da riscuotere</string>
     <string name="qbtc_claim_no_utxos_title">Niente da riscuotere</string>
     <string name="qbtc_claim_no_utxos_detail">Non hai UTXO Bitcoin idonei da riscuotere come QBTC.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Chiave pubblica Bitcoin non valida.</string>
     <string name="qbtc_claim_error_proof_mismatch">Il servizio di prova ha restituito dati non corrispondenti. Il prelievo non è stato inviato.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">Impossibile trasmettere il prelievo. Riprova più tardi.</string>
     <string name="qbtc_claim_error_pairing_timeout">L\'altro dispositivo non si è unito in tempo. Assicurati che entrambi i dispositivi siano connessi e riprova.</string>

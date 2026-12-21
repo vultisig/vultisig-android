@@ -21,7 +21,7 @@ class QBTCTransactionHelperTest {
 
     private val helper = QBTCTransactionHelper()
 
-    private val testPubKeyHex = "ab".repeat(1312)
+    private val testPubKeyHex = "ab".repeat(1952)
 
     private val nativeCoin =
         Coin(
@@ -105,6 +105,38 @@ class QBTCTransactionHelperTest {
             chainId = chainId,
             accountNumber = accountNumber,
         )
+
+    /**
+     * vultisig-sdk#2603 `testdata/cross-encoder-golden/qbtc-msgsend.json`: a MsgSend SignDoc with
+     * the `/cosmos.crypto.mldsa65.PubKey` type URL and sign mode 1000, pinned by two independent
+     * SDK encoders.
+     */
+    @Test
+    fun `MsgSend SignDoc matches the SDK cross-encoder golden vector`() {
+        val golden =
+            payload(
+                coin =
+                    nativeCoin.copy(
+                        address = "qbtc1sender0000000000000000000000000000000",
+                        hexPublicKey = "aa".repeat(32),
+                    ),
+                toAddress = "qbtc1receiver000000000000000000000000000000",
+                toAmount = BigInteger("123456"),
+                memo = "compileTx golden",
+                blockChainSpecific =
+                    cosmosSpecific(
+                        accountNumber = BigInteger("7"),
+                        sequence = BigInteger("3"),
+                        gas = BigInteger("2500"),
+                        gasLimit = BigInteger("300000"),
+                    ),
+            )
+
+        assertEquals(
+            listOf("7655bd0d35dc1abbdd240142b252b97f92501a63e4ff839b3ac811fe04cc2ce3"),
+            helper.getPreSignedImageHash(golden),
+        )
+    }
 
     @Test
     fun `getPreSignedImageHash returns single SHA-256 hash`() {
@@ -495,6 +527,47 @@ class QBTCTransactionHelperTest {
         // account_number is a uint64; a negative string would mis-encode through encodeVarint.
         assertThrows<IllegalStateException> {
             helper.getPreSignedImageHash(payload(signDirect = signDirect(accountNumber = "-1")))
+        }
+    }
+
+    @Test
+    fun `signDirect encodes an account number above Long MAX_VALUE as uint64`() {
+        // QBTC assigns account numbers past Long.MAX_VALUE. Expected SignDoc, built by hand:
+        // 0a05 0102030405 | 1203 090807 | 1a04 "qbtc" | 20 d489b693e79cca90ca01
+        assertEquals(
+            listOf("9d1a80ccf06fb3d44c397562113d2de7dc36ed577da0e0a383695969ce855611"),
+            helper.getPreSignedImageHash(
+                payload(signDirect = signDirect(accountNumber = "14564967640120263892"))
+            ),
+        )
+    }
+
+    @Test
+    fun `send path signs the full uint64 account number`() {
+        // Both share the low 7 bits; the old signed varint loop wrote a single byte for any
+        // value above Long.MAX_VALUE, so these collided and the chain rejected the signature.
+        assertNotEquals(
+            helper.getPreSignedImageHash(
+                payload(
+                    blockChainSpecific =
+                        cosmosSpecific(accountNumber = BigInteger("14564967640120263892"))
+                )
+            ),
+            helper.getPreSignedImageHash(
+                payload(
+                    blockChainSpecific =
+                        cosmosSpecific(accountNumber = BigInteger("9223372036854775892"))
+                )
+            ),
+        )
+    }
+
+    @Test
+    fun `send path rejects an account number beyond uint64`() {
+        assertThrows<IllegalArgumentException> {
+            helper.getPreSignedImageHash(
+                payload(blockChainSpecific = cosmosSpecific(accountNumber = BigInteger.TWO.pow(64)))
+            )
         }
     }
 }

@@ -22,7 +22,7 @@
     <string name="vault_settings_reshare_title">Reshare</string>
     <string name="vault_settings_reshare_subtitle">Reshare de kluis met een nieuwe commissie</string>
     <string name="vault_settings_dilithium_keygen_title">Post-quantumsleutel</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">Genereer een MLDSA-44-sleutel voor kwantumbestendigheid</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">Genereer een MLDSA-65-sleutel voor kwantumbestendigheid</string>
     <string name="vault_settings_delete_title">Verwijderen</string>
     <string name="vault_settings_delete_subtitle">Verwijder je kluisdeel permanent</string>
     <string name="vault_settings_security_title">On-chain beveiliging</string>
@@ -1745,7 +1745,7 @@
     <string name="qbtc_claim_utxo_block_format">Bevestigd · %1$d blokken geleden</string>
     <string name="qbtc_claim_utxo_pending">In behandeling</string>
     <string name="qbtc_claim_maturing_title">Je BTC is nog aan het rijpen</string>
-    <string name="qbtc_claim_maturing_detail">UTXO\'s hebben 144 bevestigingen nodig voordat ze als QBTC kunnen worden geclaimd. Je tegoed is veilig.</string>
+    <string name="qbtc_claim_maturing_detail">UTXO\'s hebben %1$d bevestigingen nodig voordat ze als QBTC kunnen worden geclaimd. Je tegoed is veilig.</string>
     <string name="qbtc_claim_maturing_section">Rijpende UTXO\'s</string>
     <string name="qbtc_claim_maturing_confirmations_label">bevestigingen</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d blokken</string>
@@ -1761,7 +1761,6 @@
     <string name="qbtc_claim_failed_to_load_title">Kan claimbare UTXO\'s niet laden</string>
     <string name="qbtc_claim_no_utxos_title">Niets om te claimen</string>
     <string name="qbtc_claim_no_utxos_detail">Je hebt geen Bitcoin-UTXO\'s die in aanmerking komen om als QBTC te claimen.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Ongeldige openbare Bitcoin-sleutel.</string>
     <string name="qbtc_claim_error_proof_mismatch">De bewijsservice heeft niet-overeenkomende gegevens geretourneerd. De claim is niet ingediend.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">De claim kon niet worden uitgezonden. Probeer het later opnieuw.</string>
     <string name="qbtc_claim_error_pairing_timeout">Het andere apparaat is niet op tijd toegetreden. Zorg ervoor dat beide apparaten verbonden zijn en probeer het opnieuw.</string>

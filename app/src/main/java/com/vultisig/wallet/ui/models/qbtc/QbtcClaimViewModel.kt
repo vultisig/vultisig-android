@@ -16,6 +16,7 @@ import com.vultisig.wallet.R
 import com.vultisig.wallet.data.api.SessionApi
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.ClaimableUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.LoadClaimableQbtcUtxosUseCase
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.MaturingQbtcUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimAmountFormatter
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBlockedReason
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBtcRoundRunner
@@ -114,7 +115,11 @@ internal sealed interface QbtcClaimUiState {
     ) : QbtcClaimUiState
 
     /** Nothing is claimable yet because every claimable UTXO is still maturing. */
-    data class Maturing(val utxos: List<QbtcClaimMaturingUtxoUiModel>) : QbtcClaimUiState
+    data class Maturing(
+        val utxos: List<QbtcClaimMaturingUtxoUiModel>,
+        /** The chain's `MinUtxoConfirmationBlocks`, shown in the explanation card. */
+        val minConfirmations: Long,
+    ) : QbtcClaimUiState
 
     /** Secure Vault: showing the pairing QR and waiting for the co-signing device(s) to join. */
     data class Pairing(
@@ -224,7 +229,11 @@ constructor(
                 }
                 is QbtcClaimLoadResult.Maturing -> {
                     uiState.value =
-                        QbtcClaimUiState.Maturing(result.utxos.map { it.toMaturingUiModel() })
+                        QbtcClaimUiState.Maturing(
+                            utxos =
+                                result.utxos.map { it.toMaturingUiModel(result.minConfirmations) },
+                            minConfirmations = result.minConfirmations,
+                        )
                 }
             }
         }
@@ -477,20 +486,19 @@ constructor(
             btcAmount = QbtcClaimAmountFormatter.formatBtc(amount),
         )
 
-    private fun ClaimableUtxo.toMaturingUiModel(): QbtcClaimMaturingUtxoUiModel {
-        // A maturing UTXO is `!isMature`: either short of the threshold or still unconfirmed
-        // (null → mempool / unknown tip), which we surface as 0 confirmations.
-        val confirmed = (confirmations ?: 0L).coerceAtLeast(0L)
-        // Maturity needs strictly more than the threshold, so the floor of 1 keeps the boundary
-        // case (exactly at the threshold) honest rather than implying "0 blocks left".
-        val remaining = (QbtcClaimConfig.MIN_CLAIM_CONFIRMATIONS - confirmed).coerceAtLeast(1L)
+    private fun MaturingQbtcUtxo.toMaturingUiModel(
+        minConfirmations: Long
+    ): QbtcClaimMaturingUtxoUiModel {
+        // Progress toward the chain's threshold, measured against its processed Bitcoin height;
+        // an unconfirmed UTXO reads as 0.
+        val progress = (minConfirmations - blocksRemaining).coerceAtMost(minConfirmations).coerceAtLeast(0L)
         return QbtcClaimMaturingUtxoUiModel(
-            key = key(),
-            shortId = shortTxid(),
-            confirmationsCount = "$confirmed/${QbtcClaimConfig.MIN_CLAIM_CONFIRMATIONS}",
-            remainingBlocks = remaining,
-            qbtcAmount = QbtcClaimAmountFormatter.formatQbtc(amount),
-            btcAmount = QbtcClaimAmountFormatter.formatBtc(amount),
+            key = utxo.key(),
+            shortId = utxo.shortTxid(),
+            confirmationsCount = "$progress/$minConfirmations",
+            remainingBlocks = blocksRemaining,
+            qbtcAmount = QbtcClaimAmountFormatter.formatQbtc(utxo.amount),
+            btcAmount = QbtcClaimAmountFormatter.formatBtc(utxo.amount),
         )
     }
 

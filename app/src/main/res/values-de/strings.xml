@@ -9,7 +9,7 @@
     <string name="vault_settings_reshare_title">Reshare</string>
     <string name="vault_settings_reshare_subtitle">Tresor-Reshare mit neuer Gerätegruppe durchführen</string>
     <string name="vault_settings_dilithium_keygen_title">Post-Quantum-Schlüssel</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">MLDSA-44-Schlüssel für Quantenresistenz generieren</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">MLDSA-65-Schlüssel für Quantenresistenz generieren</string>
     <string name="vault_settings_delete_title">Löschen</string>
     <string name="select_asset_title">Asset auswählen</string>
     <string name="select_asset_no_result">Kein Ergebnis gefunden.</string>
@@ -1753,7 +1753,7 @@
     <string name="qbtc_claim_utxo_block_format">Bestätigt · vor %1$d Blöcken</string>
     <string name="qbtc_claim_utxo_pending">Ausstehend</string>
     <string name="qbtc_claim_maturing_title">Ihr BTC reift noch</string>
-    <string name="qbtc_claim_maturing_detail">UTXOs benötigen 144 Bestätigungen, bevor sie als QBTC abgerufen werden können. Ihre Gelder sind sicher.</string>
+    <string name="qbtc_claim_maturing_detail">UTXOs benötigen %1$d Bestätigungen, bevor sie als QBTC abgerufen werden können. Ihre Gelder sind sicher.</string>
     <string name="qbtc_claim_maturing_section">Reifende UTXOs</string>
     <string name="qbtc_claim_maturing_confirmations_label">Bestätigungen</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d Blöcke</string>
@@ -1769,7 +1769,6 @@
     <string name="qbtc_claim_failed_to_load_title">Abrufbare UTXOs konnten nicht geladen werden</string>
     <string name="qbtc_claim_no_utxos_title">Nichts zum Abrufen</string>
     <string name="qbtc_claim_no_utxos_detail">Sie haben keine Bitcoin-UTXOs, die als QBTC abgerufen werden können.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Ungültiger öffentlicher Bitcoin-Schlüssel.</string>
     <string name="qbtc_claim_error_proof_mismatch">Der Nachweisdienst hat nicht übereinstimmende Daten zurückgegeben. Der Abruf wurde nicht übermittelt.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">Der Abruf konnte nicht gesendet werden. Bitte versuchen Sie es später erneut.</string>
     <string name="qbtc_claim_error_pairing_timeout">Das andere Gerät ist nicht rechtzeitig beigetreten. Stellen Sie sicher, dass beide Geräte verbunden sind, und versuchen Sie es erneut.</string>

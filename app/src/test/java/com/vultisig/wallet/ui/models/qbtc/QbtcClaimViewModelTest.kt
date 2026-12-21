@@ -9,6 +9,7 @@ import com.vultisig.wallet.data.api.SessionApi
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.ClaimProofResponse
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.ClaimableUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.LoadClaimableQbtcUtxosUseCase
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.MaturingQbtcUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBlockedReason
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBtcRoundResult
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimError
@@ -182,20 +183,27 @@ internal class QbtcClaimViewModelTest {
             coEvery { loadClaimableUtxos(BTC_ADDRESS) } returns
                 QbtcClaimLoadResult.Maturing(
                     listOf(
-                        ClaimableUtxo(
-                            txid = "ab".repeat(32),
-                            vout = 0,
-                            amount = 75_000_000,
-                            confirmations = 112,
+                        MaturingQbtcUtxo(
+                            ClaimableUtxo(
+                                txid = "ab".repeat(32),
+                                vout = 0,
+                                amount = 75_000_000,
+                                confirmations = 117,
+                                blockHeight = 950_000,
+                            ),
+                            blocksRemaining = 32,
                         ),
-                        // Unconfirmed (mempool) UTXO → shown as 0 confirmations.
-                        ClaimableUtxo(
-                            txid = "cd".repeat(32),
-                            vout = 2,
-                            amount = 25_000_000,
-                            confirmations = null,
+                        // Unconfirmed (mempool) UTXO → the full wait, shown as 0 progress.
+                        MaturingQbtcUtxo(
+                            ClaimableUtxo(
+                                txid = "cd".repeat(32),
+                                vout = 2,
+                                amount = 25_000_000,
+                            ),
+                            blocksRemaining = 144,
                         ),
-                    )
+                    ),
+                    minConfirmations = 144,
                 )
 
             val vm = viewModel()
@@ -207,6 +215,7 @@ internal class QbtcClaimViewModelTest {
             assertEquals(32L, state.utxos[0].remainingBlocks)
             assertEquals("0/144", state.utxos[1].confirmationsCount)
             assertEquals(144L, state.utxos[1].remainingBlocks)
+            assertEquals(144L, state.minConfirmations)
         }
 
     @Test
@@ -252,17 +261,15 @@ internal class QbtcClaimViewModelTest {
             coEvery { loadClaimableUtxos(BTC_ADDRESS) } returns
                 QbtcClaimLoadResult.Available(utxos(2))
             coEvery { roundRunner.run(any()) } returns
-                QbtcClaimBtcRoundResult(rHex = "01".repeat(24), sHex = "02".repeat(32))
-            // Hashes that won't match the locally-computed ones → orchestrator fails the echo
-            // check.
-            coEvery { proofService.generateProof(any()) } returns
-                ClaimProofResponse(
-                    proof = "ff00",
-                    messageHash = "bb".repeat(32),
-                    addressHash = "cc".repeat(20),
-                    qbtcAddressHash = "dd".repeat(32),
-                    txHash = "ab".repeat(32),
+                QbtcClaimBtcRoundResult(
+                    rHex = "01".repeat(32),
+                    sHex = "02".repeat(32),
+                    recoveryIdHex = "00",
                 )
+            // An echo for a different destination than the one signed → the orchestrator fails
+            // the echo check.
+            coEvery { proofService.generateProof(any()) } returns
+                ClaimProofResponse(txHash = "ab".repeat(32), claimerAddress = "qbtc1attacker")
 
             val vm = viewModel()
             advanceUntilIdle()
@@ -271,7 +278,7 @@ internal class QbtcClaimViewModelTest {
 
             coVerify(exactly = 1) { roundRunner.run(any()) }
             assertEquals(
-                QbtcClaimUiState.Failed(QbtcClaimError.PROOF_HASH_MISMATCH),
+                QbtcClaimUiState.Failed(QbtcClaimError.PROOF_MISMATCH),
                 vm.uiState.value,
             )
         }

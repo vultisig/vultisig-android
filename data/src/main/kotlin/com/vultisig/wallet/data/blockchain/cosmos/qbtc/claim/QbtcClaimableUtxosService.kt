@@ -35,6 +35,7 @@ constructor(private val blockChairApi: BlockChairApi) : QbtcClaimableUtxosServic
                         } else {
                             null
                         },
+                    blockHeight = blockId,
                 )
             }
     }

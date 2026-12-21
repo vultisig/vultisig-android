@@ -135,7 +135,7 @@
     <string name="vault_settings_reshare_title">重新分享</string>
     <string name="vault_settings_reshare_subtitle">使用新的设备组重新共享保险库</string>
     <string name="vault_settings_dilithium_keygen_title">后量子密钥</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">生成 MLDSA-44 密钥以实现抗量子能力</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">生成 MLDSA-65 密钥以实现抗量子能力</string>
     <string name="vault_settings_delete_title">删除</string>
     <string name="vault_settings_delete_subtitle">永久删除您的保险库份额</string>
     <string name="vault_settings_security_title">链上安全</string>
@@ -2073,7 +2073,7 @@
     <string name="qbtc_claim_utxo_block_format">已确认 · %1$d 个区块前</string>
     <string name="qbtc_claim_utxo_pending">待处理</string>
     <string name="qbtc_claim_maturing_title">您的 BTC 仍在成熟中</string>
-    <string name="qbtc_claim_maturing_detail">UTXO 需要 144 个确认才能提取为 QBTC。您的资金是安全的。</string>
+    <string name="qbtc_claim_maturing_detail">UTXO 需要 %1$d 个确认才能提取为 QBTC。您的资金是安全的。</string>
     <string name="qbtc_claim_maturing_section">成熟中的 UTXO</string>
     <string name="qbtc_claim_maturing_confirmations_label">确认</string>
     <string name="qbtc_claim_maturing_blocks">约 %1$d 个区块</string>
@@ -2089,7 +2089,6 @@
     <string name="qbtc_claim_failed_to_load_title">无法加载可提取的 UTXO</string>
     <string name="qbtc_claim_no_utxos_title">无可提取项</string>
     <string name="qbtc_claim_no_utxos_detail">您没有符合条件可提取为 QBTC 的 Bitcoin UTXO。</string>
-    <string name="qbtc_claim_error_invalid_btc_key">无效的 Bitcoin 公钥。</string>
     <string name="qbtc_claim_error_proof_mismatch">证明服务返回了不匹配的数据。提取未提交。</string>
     <string name="qbtc_claim_error_broadcast_unavailable">无法广播提取。请稍后重试。</string>
     <string name="qbtc_claim_error_pairing_timeout">另一台设备未及时加入。请确保两台设备均已连接，然后重试。</string>

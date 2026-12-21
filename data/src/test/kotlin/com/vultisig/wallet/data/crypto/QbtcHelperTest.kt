@@ -9,6 +9,17 @@ import org.junit.jupiter.api.assertThrows
 class QbtcHelperTest {
 
     @Test
+    fun `deriveAddress matches the SDK's SHA256-truncated address`() {
+        // vultisig-sdk#2603, packages/sdk/tests/unit/platforms/react-native/entry.test.ts.
+        val pubKeyHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        assertEquals(
+            "qbtc1fzz0m2h7537znl48zkwsmtwansy96csqd9q9zp",
+            QbtcHelper.deriveAddress(pubKeyHex),
+        )
+    }
+
+    @Test
     fun `deriveAddress returns valid bech32 address with qbtc prefix`() {
         val pubKeyHex = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
         val address = QbtcHelper.deriveAddress(pubKeyHex)
@@ -47,8 +58,8 @@ class QbtcHelperTest {
 
     @Test
     fun `deriveAddress handles large MLDSA public key`() {
-        // ML-DSA-44 public key is 1312 bytes
-        val largePubKeyHex = "ab".repeat(1312)
+        // ML-DSA-65 public key is 1952 bytes
+        val largePubKeyHex = "ab".repeat(1952)
         val address = QbtcHelper.deriveAddress(largePubKeyHex)
 
         assertTrue(address.startsWith("qbtc1"))
@@ -59,15 +70,15 @@ class QbtcHelperTest {
     fun `deriveAddress produces consistent length output`() {
         val key32 = "ab".repeat(32)
         val key64 = "cd".repeat(64)
-        val key1312 = "ef".repeat(1312)
+        val key1952 = "ef".repeat(1952)
 
         val addr32 = QbtcHelper.deriveAddress(key32)
         val addr64 = QbtcHelper.deriveAddress(key64)
-        val addr1312 = QbtcHelper.deriveAddress(key1312)
+        val addr1952 = QbtcHelper.deriveAddress(key1952)
 
-        // RIPEMD160 always produces 20 bytes -> same bech32 length
+        // The SHA256 digest is always truncated to 20 bytes -> same bech32 length
         assertEquals(addr32.length, addr64.length)
-        assertEquals(addr64.length, addr1312.length)
+        assertEquals(addr64.length, addr1952.length)
     }
 
     @Test
@@ -77,7 +88,7 @@ class QbtcHelperTest {
 
     @Test
     fun `deriveAddress handles empty key without crashing`() {
-        // Empty hex produces empty byte array; SHA256+RIPEMD160 still work
+        // Empty hex produces an empty byte array; SHA256 still works
         val address = QbtcHelper.deriveAddress("")
         assertTrue(address.startsWith("qbtc1"))
     }

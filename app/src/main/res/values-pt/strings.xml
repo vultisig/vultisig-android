@@ -13,7 +13,7 @@
     <string name="vault_settings_reshare_title">Recompartilhar</string>
     <string name="vault_settings_reshare_subtitle">Recompartilhar cofre com um novo comitê</string>
     <string name="vault_settings_dilithium_keygen_title">Chave Pós-Quântica</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">Gere a chave MLDSA-44 para resistência quântica</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">Gere a chave MLDSA-65 para resistência quântica</string>
     <string name="vault_settings_delete_title">Excluir</string>
     <string name="vault_settings_security_title">Segurança On-chain</string>
     <string name="vault_settings_security_subtitle">Gerencie sua segurança on-chain</string>
@@ -1751,7 +1751,7 @@
     <string name="qbtc_claim_utxo_block_format">Confirmado · há %1$d blocos</string>
     <string name="qbtc_claim_utxo_pending">Pendente</string>
     <string name="qbtc_claim_maturing_title">Seu BTC ainda está amadurecendo</string>
-    <string name="qbtc_claim_maturing_detail">Os UTXOs precisam de 144 confirmações antes de serem coletados como QBTC. Seus fundos estão seguros.</string>
+    <string name="qbtc_claim_maturing_detail">Os UTXOs precisam de %1$d confirmações antes de serem coletados como QBTC. Seus fundos estão seguros.</string>
     <string name="qbtc_claim_maturing_section">UTXOs em maturação</string>
     <string name="qbtc_claim_maturing_confirmations_label">confirmações</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d blocos</string>
@@ -1767,7 +1767,6 @@
     <string name="qbtc_claim_failed_to_load_title">Não foi possível carregar os UTXOs resgatáveis</string>
     <string name="qbtc_claim_no_utxos_title">Nada para resgatar</string>
     <string name="qbtc_claim_no_utxos_detail">Você não tem UTXOs de Bitcoin elegíveis para coletar como QBTC.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Chave pública de Bitcoin inválida.</string>
     <string name="qbtc_claim_error_proof_mismatch">O serviço de prova retornou dados divergentes. A coleta não foi enviada.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">Não foi possível transmitir o resgate. Por favor, tente novamente mais tarde.</string>
     <string name="qbtc_claim_error_pairing_timeout">O outro dispositivo não entrou a tempo. Verifique se os dois dispositivos estão conectados e tente novamente.</string>

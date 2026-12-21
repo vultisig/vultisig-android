@@ -65,6 +65,7 @@ class QbtcClaimableUtxosServiceTest {
                     vout = 3,
                     amount = 100_000,
                     confirmations = 142,
+                    blockHeight = 1_000_142,
                 ),
                 // unconfirmed (blockId 0) → null confirmations
                 ClaimableUtxo(
@@ -105,6 +106,7 @@ class QbtcClaimableUtxosServiceTest {
                     vout = 0,
                     amount = 100_000,
                     confirmations = null,
+                    blockHeight = 900_000,
                 )
             ),
             result,

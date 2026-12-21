@@ -137,7 +137,7 @@
     <string name="vault_settings_reshare_title">재공유</string>
     <string name="vault_settings_reshare_subtitle">새로운 구성원과 볼트 재공유</string>
     <string name="vault_settings_dilithium_keygen_title">양자 저항 키</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">양자 저항을 위한 MLDSA-44 키 생성</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">양자 저항을 위한 MLDSA-65 키 생성</string>
     <string name="vault_settings_delete_title">삭제</string>
     <string name="vault_settings_delete_subtitle">볼트 셰어를 영구적으로 삭제</string>
     <string name="vault_settings_security_title">온체인 보안</string>
@@ -1766,7 +1766,7 @@
     <string name="qbtc_claim_utxo_block_format">확인됨 · %1$d블록 전</string>
     <string name="qbtc_claim_utxo_pending">대기 중</string>
     <string name="qbtc_claim_maturing_title">BTC가 아직 성숙 중입니다</string>
-    <string name="qbtc_claim_maturing_detail">UTXO는 QBTC로 청구되기 전에 144번의 확인이 필요합니다. 자금은 안전합니다.</string>
+    <string name="qbtc_claim_maturing_detail">UTXO는 QBTC로 청구되기 전에 %1$d번의 확인이 필요합니다. 자금은 안전합니다.</string>
     <string name="qbtc_claim_maturing_section">성숙 중인 UTXO</string>
     <string name="qbtc_claim_maturing_confirmations_label">확인</string>
     <string name="qbtc_claim_maturing_blocks">약 %1$d블록</string>
@@ -1782,7 +1782,6 @@
     <string name="qbtc_claim_failed_to_load_title">청구 가능한 UTXO를 불러올 수 없습니다</string>
     <string name="qbtc_claim_no_utxos_title">청구할 항목 없음</string>
     <string name="qbtc_claim_no_utxos_detail">QBTC로 청구할 수 있는 Bitcoin UTXO가 없습니다.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">잘못된 Bitcoin 공개 키입니다.</string>
     <string name="qbtc_claim_error_proof_mismatch">증명 서비스가 일치하지 않는 데이터를 반환했습니다. 청구가 제출되지 않았습니다.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">청구를 브로드캐스트할 수 없습니다. 나중에 다시 시도해 주세요.</string>
     <string name="qbtc_claim_error_pairing_timeout">다른 기기가 제때 참여하지 않았습니다. 두 기기가 모두 연결되어 있는지 확인한 후 다시 시도해 주세요.</string>

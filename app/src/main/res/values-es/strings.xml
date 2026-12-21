@@ -10,7 +10,7 @@
     <string name="vault_settings_reshare_title">Recompartir</string>
     <string name="vault_settings_reshare_subtitle">Recompartir bóveda con un nuevo comité</string>
     <string name="vault_settings_dilithium_keygen_title">Clave post-cuántica</string>
-    <string name="vault_settings_dilithium_keygen_subtitle">Genera una clave MLDSA-44 para resistencia cuántica</string>
+    <string name="vault_settings_dilithium_keygen_subtitle">Genera una clave MLDSA-65 para resistencia cuántica</string>
     <string name="vault_settings_delete_title">Eliminar</string>
     <string name="swap_form_on_chain">en</string>
     <string name="select_asset_title">Seleccionar activo</string>
@@ -1753,7 +1753,7 @@
     <string name="qbtc_claim_utxo_block_format">Confirmado · hace %1$d bloques</string>
     <string name="qbtc_claim_utxo_pending">Pendiente</string>
     <string name="qbtc_claim_maturing_title">Tu BTC aún está madurando</string>
-    <string name="qbtc_claim_maturing_detail">Los UTXOs necesitan 144 confirmaciones antes de poder reclamarse como QBTC. Tus fondos están seguros.</string>
+    <string name="qbtc_claim_maturing_detail">Los UTXOs necesitan %1$d confirmaciones antes de poder reclamarse como QBTC. Tus fondos están seguros.</string>
     <string name="qbtc_claim_maturing_section">UTXOs en maduración</string>
     <string name="qbtc_claim_maturing_confirmations_label">confirmaciones</string>
     <string name="qbtc_claim_maturing_blocks">~%1$d bloques</string>
@@ -1769,7 +1769,6 @@
     <string name="qbtc_claim_failed_to_load_title">No se pudieron cargar los UTXOs reclamables</string>
     <string name="qbtc_claim_no_utxos_title">Nada que reclamar</string>
     <string name="qbtc_claim_no_utxos_detail">No tienes UTXOs de Bitcoin elegibles para reclamar como QBTC.</string>
-    <string name="qbtc_claim_error_invalid_btc_key">Clave pública de Bitcoin no válida.</string>
     <string name="qbtc_claim_error_proof_mismatch">El servicio de prueba devolvió datos no coincidentes. La reclamación no se envió.</string>
     <string name="qbtc_claim_error_broadcast_unavailable">No se pudo transmitir la reclamación. Por favor, inténtalo de nuevo más tarde.</string>
     <string name="qbtc_claim_error_pairing_timeout">El otro dispositivo no se unió a tiempo. Asegúrate de que ambos dispositivos estén conectados e inténtalo de nuevo.</string>
