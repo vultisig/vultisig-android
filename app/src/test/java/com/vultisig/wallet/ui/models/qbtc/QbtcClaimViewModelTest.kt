@@ -9,6 +9,7 @@ import com.vultisig.wallet.data.api.SessionApi
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.ClaimProofResponse
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.ClaimableUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.LoadClaimableQbtcUtxosUseCase
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.MaturingQbtcUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBlockedReason
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBtcRoundResult
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimError
@@ -182,18 +183,24 @@ internal class QbtcClaimViewModelTest {
             coEvery { loadClaimableUtxos(BTC_ADDRESS) } returns
                 QbtcClaimLoadResult.Maturing(
                     listOf(
-                        ClaimableUtxo(
-                            txid = "ab".repeat(32),
-                            vout = 0,
-                            amount = 75_000_000,
-                            confirmations = 112,
+                        MaturingQbtcUtxo(
+                            ClaimableUtxo(
+                                txid = "ab".repeat(32),
+                                vout = 0,
+                                amount = 75_000_000,
+                                confirmations = 117,
+                                blockHeight = 950_000,
+                            ),
+                            blocksRemaining = 32,
                         ),
-                        // Unconfirmed (mempool) UTXO → shown as 0 confirmations.
-                        ClaimableUtxo(
-                            txid = "cd".repeat(32),
-                            vout = 2,
-                            amount = 25_000_000,
-                            confirmations = null,
+                        // Unconfirmed (mempool) UTXO → the full wait, shown as 0 progress.
+                        MaturingQbtcUtxo(
+                            ClaimableUtxo(
+                                txid = "cd".repeat(32),
+                                vout = 2,
+                                amount = 25_000_000,
+                            ),
+                            blocksRemaining = 144,
                         ),
                     ),
                     minConfirmations = 144,
