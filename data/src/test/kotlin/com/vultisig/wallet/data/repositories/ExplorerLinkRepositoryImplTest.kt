@@ -36,6 +36,22 @@ class ExplorerLinkRepositoryImplTest {
     }
 
     @Test
+    fun `Zcash transaction link uses the zecblock tx path`() {
+        assertEquals(
+            "https://zecblock.com/tx/abc123",
+            repository.getTransactionLink(Chain.Zcash, "abc123"),
+        )
+    }
+
+    @Test
+    fun `Zcash address link uses the zecblock address path`() {
+        assertEquals(
+            "https://zecblock.com/address/t1someaddress",
+            repository.getAddressLink(Chain.Zcash, "t1someaddress"),
+        )
+    }
+
+    @Test
     fun `Bitcoin transaction link contains tx hash`() {
         val hash = "abc123"
         val link = repository.getTransactionLink(Chain.Bitcoin, hash)

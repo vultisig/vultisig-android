@@ -93,7 +93,6 @@ internal class ExplorerLinkRepositoryImpl @Inject constructor() : ExplorerLinkRe
                 Chain.Dash,
                 Chain.Dogecoin,
                 Chain.Litecoin,
-                Chain.Zcash,
                 Chain.Ton,
                 Chain.Tron,
                 Chain.Cardano -> "${explorerUrl}transaction/"
@@ -183,7 +182,7 @@ internal class ExplorerLinkRepositoryImpl @Inject constructor() : ExplorerLinkRe
                 Chain.Ripple -> "https://xrpscan.com/"
                 Chain.Akash -> "https://www.mintscan.io/akash/"
                 Chain.Tron -> "https://tronscan.org/#/"
-                Chain.Zcash -> "https://blockchair.com/zcash/"
+                Chain.Zcash -> "https://zecblock.com/"
                 Chain.Cardano -> "https://cardanoscan.io/"
                 Chain.Mantle -> "https://mantlescan.xyz/"
                 Chain.Sei -> "https://seiscan.io/"
