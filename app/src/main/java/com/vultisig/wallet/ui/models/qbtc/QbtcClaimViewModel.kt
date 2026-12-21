@@ -16,6 +16,7 @@ import com.vultisig.wallet.R
 import com.vultisig.wallet.data.api.SessionApi
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.ClaimableUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.LoadClaimableQbtcUtxosUseCase
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.MaturingQbtcUtxo
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimAmountFormatter
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBlockedReason
 import com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim.QbtcClaimBtcRoundRunner
@@ -485,22 +486,19 @@ constructor(
             btcAmount = QbtcClaimAmountFormatter.formatBtc(amount),
         )
 
-    private fun ClaimableUtxo.toMaturingUiModel(
+    private fun MaturingQbtcUtxo.toMaturingUiModel(
         minConfirmations: Long
     ): QbtcClaimMaturingUtxoUiModel {
-        // A maturing UTXO is `!isMature`: either short of the threshold or still unconfirmed
-        // (null → mempool / unknown tip), which we surface as 0 confirmations.
-        val confirmed = (confirmations ?: 0L).coerceAtLeast(0L)
-        // Maturity needs strictly more than the threshold, so the floor of 1 keeps the boundary
-        // case (exactly at the threshold) honest rather than implying "0 blocks left".
-        val remaining = (minConfirmations - confirmed).coerceAtLeast(1L)
+        // Progress toward the chain's threshold, measured against its processed Bitcoin height;
+        // an unconfirmed UTXO reads as 0.
+        val progress = (minConfirmations - blocksRemaining).coerceAtMost(minConfirmations).coerceAtLeast(0L)
         return QbtcClaimMaturingUtxoUiModel(
-            key = key(),
-            shortId = shortTxid(),
-            confirmationsCount = "$confirmed/$minConfirmations",
-            remainingBlocks = remaining,
-            qbtcAmount = QbtcClaimAmountFormatter.formatQbtc(amount),
-            btcAmount = QbtcClaimAmountFormatter.formatBtc(amount),
+            key = utxo.key(),
+            shortId = utxo.shortTxid(),
+            confirmationsCount = "$progress/$minConfirmations",
+            remainingBlocks = blocksRemaining,
+            qbtcAmount = QbtcClaimAmountFormatter.formatQbtc(utxo.amount),
+            btcAmount = QbtcClaimAmountFormatter.formatBtc(utxo.amount),
         )
     }
 

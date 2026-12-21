@@ -5,20 +5,19 @@ package com.vultisig.wallet.data.blockchain.cosmos.qbtc.claim
  * cross-checked the UTXO it reflects the chain's remaining `entitled_amount`, not the raw
  * Blockchair value. [confirmations] is the number of blocks mined since the UTXO was confirmed
  * (current tip − the UTXO's block height + 1); it is `null` for an unconfirmed (mempool) UTXO or
- * when the chain tip is unknown. It also gates claim maturity — see [isMature].
+ * when the chain tip is unknown. [blockHeight] is the Bitcoin height of the block that created the
+ * UTXO, `null` while it is unconfirmed.
  */
 data class ClaimableUtxo(
     val txid: String,
     val vout: Int,
     val amount: Long,
     val confirmations: Long? = null,
+    val blockHeight: Long? = null,
 )
 
 /**
- * True when the UTXO has enough confirmations to be claimable. The chain accepts a claim once
- * `processed height >= utxo height + minConfirmations`; with [confirmations] counting the UTXO's own
- * block, that is strictly more than [minConfirmations]. A `null` count (mempool / unknown tip) is
- * treated as immature — fail closed.
+ * A UTXO the chain will let you claim later. [blocksRemaining] counts the Bitcoin blocks the chain
+ * still has to process before the claim is accepted; it is always at least 1.
  */
-internal fun ClaimableUtxo.isMature(minConfirmations: Long): Boolean =
-    confirmations != null && confirmations > minConfirmations
+data class MaturingQbtcUtxo(val utxo: ClaimableUtxo, val blocksRemaining: Long)

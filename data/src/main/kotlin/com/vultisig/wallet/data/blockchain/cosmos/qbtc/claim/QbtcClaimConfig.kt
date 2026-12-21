@@ -15,6 +15,13 @@ object QbtcClaimConfig {
      */
     const val DEFAULT_MIN_UTXO_CONFIRMATION_BLOCKS = 144L
 
+    /**
+     * How far the chain's `last_processed_block` typically trails the Bitcoin tip: validators
+     * attest a block only at 6 confirmations (the block itself counting as one). Used only to
+     * estimate the processed height when `last_processed_block` can't be read.
+     */
+    const val PROCESSED_HEIGHT_LAG_BLOCKS = 5L
+
     /** Proof generation is a slow PLONK prover — allow up to 5 minutes. */
     const val PROOF_SERVICE_TIMEOUT_MS = 300_000L
 }

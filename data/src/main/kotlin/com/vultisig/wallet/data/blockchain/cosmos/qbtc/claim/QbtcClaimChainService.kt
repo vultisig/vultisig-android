@@ -21,10 +21,16 @@ import timber.log.Timber
 
 /** On-chain status of a Bitcoin UTXO from the QBTC chain's point of view. */
 internal sealed interface QbtcUtxoStatus {
-    /** Still claimable; [entitledAmount] is the chain's remaining payout in satoshis. */
-    data class Claimable(val entitledAmount: Long) : QbtcUtxoStatus
+    /**
+     * Still claimable; [entitledAmount] is the chain's remaining payout in satoshis. [blockHeight]
+     * is the Bitcoin height that created the UTXO, `0` for a genesis-snapshot UTXO.
+     */
+    data class Claimable(val entitledAmount: Long, val blockHeight: Long) : QbtcUtxoStatus
 
-    /** Already paid out (`entitled_amount == 0`). */
+    /**
+     * Never claimable (`entitled_amount == 0`): already paid out, or created after genesis from
+     * inputs that carried no entitlement.
+     */
     data object Claimed : QbtcUtxoStatus
 
     /** The chain has never registered this UTXO (404, or the REST gateway's key-not-found 500). */
@@ -32,8 +38,8 @@ internal sealed interface QbtcUtxoStatus {
 }
 
 /**
- * Queries the QBTC chain for claim eligibility: the `ClaimWithProofDisabled` kill-switch and
- * per-UTXO status. Mirrors iOS `QBTCChainService` and the SDK's `getClaimWithProofDisabled` /
+ * Queries the QBTC chain for claim eligibility: the `ClaimWithProofDisabled` kill-switch, the
+ * confirmation threshold and processed Bitcoin height, and per-UTXO status. Mirrors iOS `QBTCChainService` and the SDK's `getClaimWithProofDisabled` /
  * `getClaimableUtxos` cross-check.
  */
 internal interface QbtcClaimChainService {
@@ -47,13 +53,14 @@ internal interface QbtcClaimChainService {
      */
     suspend fun getMinUtxoConfirmationBlocks(): Long
 
+    /** Highest Bitcoin block the chain has applied (`last_processed_block`). */
+    suspend fun getLastProcessedBlock(): Long
+
     /**
-     * Drops UTXOs the chain has already paid out or never indexed, and rewrites each survivor's
-     * amount to the chain's remaining `entitled_amount`. Input order is preserved. Transient
-     * per-UTXO errors fail OPEN — the UTXO is kept at its original amount rather than silently
-     * dropped.
+     * The chain's status for each UTXO, in input order. An entry is `null` when that UTXO's query
+     * failed transiently, so the caller can decide how to fail.
      */
-    suspend fun filterClaimable(utxos: List<ClaimableUtxo>): List<ClaimableUtxo>
+    suspend fun getUtxoStatuses(utxos: List<ClaimableUtxo>): List<QbtcUtxoStatus?>
 }
 
 internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpClient: HttpClient) :
@@ -79,45 +86,48 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
             ?: error("Invalid MinUtxoConfirmationBlocks value: ${response.param.value}")
     }
 
-    override suspend fun filterClaimable(utxos: List<ClaimableUtxo>): List<ClaimableUtxo> =
+    override suspend fun getLastProcessedBlock(): Long {
+        val response =
+            httpClient
+                .get("${QbtcNetworkConfig.REST_URL}/qbtc/v1/last_processed_block")
+                .bodyOrThrow<QbtcLastProcessedBlockJson>()
+        return response.height.toLongOrNull()
+            ?: error("Invalid last_processed_block height: ${response.height}")
+    }
+
+    override suspend fun getUtxoStatuses(utxos: List<ClaimableUtxo>): List<QbtcUtxoStatus?> =
         coroutineScope {
             // Cap in-flight requests so a heavy wallet doesn't burst the chain endpoint
-            // (which would throttle and then cascade into fail-open). Input order is preserved.
+            // (which would throttle and then cascade into transient failures).
             val gate = Semaphore(MAX_CONCURRENT_STATUS_REQUESTS)
             utxos
-                .map { utxo ->
-                    async { utxo to gate.withPermit { fetchStatus(utxo.txid, utxo.vout) } }
-                }
+                .map { utxo -> async { gate.withPermit { fetchStatus(utxo.txid, utxo.vout) } } }
                 .awaitAll()
-                .mapNotNull { (utxo, status) ->
-                    when (status) {
-                        is QbtcUtxoStatus.Claimable -> utxo.copy(amount = status.entitledAmount)
-                        QbtcUtxoStatus.Claimed,
-                        QbtcUtxoStatus.NotIndexed -> null
-                        // Transient failure: keep the UTXO at its blockchair amount.
-                        null -> utxo
-                    }
-                }
         }
 
-    /** Returns the UTXO status, or `null` on a transient (non-404) failure. */
+    /** Returns the UTXO status, or `null` on a transient (non-not-found) failure. */
     private suspend fun fetchStatus(txid: String, vout: Int): QbtcUtxoStatus? =
         try {
             val response = httpClient.get("${QbtcNetworkConfig.REST_URL}/qbtc/v1/utxo/$txid/$vout")
             if (response.status == HttpStatusCode.NotFound || response.isUtxoNotFound(txid, vout)) {
                 QbtcUtxoStatus.NotIndexed
             } else {
-                val entitled = response.bodyOrThrow<QbtcUtxoResponseJson>().utxo?.entitledAmount
-                val amount = entitled?.toLongOrNull()
+                val entry = response.bodyOrThrow<QbtcUtxoResponseJson>().utxo
+                val amount = entry?.entitledAmount?.toLongOrNull()
                 // Only a strictly-positive remaining amount is claimable; 0 means fully paid
-                // out and a negative value is invalid — treat both as non-claimable.
+                // out (or never entitled) and a negative value is invalid — treat both as
+                // non-claimable. A zero block_height may be omitted from the JSON.
                 if (amount == null || amount <= 0L) QbtcUtxoStatus.Claimed
-                else QbtcUtxoStatus.Claimable(amount)
+                else
+                    QbtcUtxoStatus.Claimable(
+                        entitledAmount = amount,
+                        blockHeight = entry.blockHeight?.toLongOrNull() ?: 0L,
+                    )
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.w(e, "QBTC UTXO status check failed for %s:%d — keeping it", txid, vout)
+            Timber.w(e, "QBTC UTXO status check failed for %s:%d", txid, vout)
             null
         }
 
@@ -149,6 +159,9 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
 
 @Serializable private class QbtcParamResponseJson(val param: QbtcParam)
 
+/** 64-bit values arrive as JSON strings. */
+@Serializable private class QbtcLastProcessedBlockJson(val height: String)
+
 @Serializable private class QbtcParam(val key: String = "", val value: String)
 
 @Serializable
@@ -160,4 +173,5 @@ private class QbtcRestErrorJson(val code: Int? = null, val message: String = "")
 private class QbtcUtxoEntry(
     val txid: String = "",
     @SerialName("entitled_amount") val entitledAmount: String? = null,
+    @SerialName("block_height") val blockHeight: String? = null,
 )
