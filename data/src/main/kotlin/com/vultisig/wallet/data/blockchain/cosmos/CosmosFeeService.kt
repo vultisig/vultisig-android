@@ -2,6 +2,7 @@ package com.vultisig.wallet.data.blockchain.cosmos
 
 import com.vultisig.wallet.data.api.CosmosApiFactory
 import com.vultisig.wallet.data.blockchain.FeeService
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcSendFee
 import com.vultisig.wallet.data.blockchain.model.BlockchainTransaction
 import com.vultisig.wallet.data.blockchain.model.Fee
 import com.vultisig.wallet.data.blockchain.model.GasFees
@@ -19,6 +20,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import vultisig.keysign.v1.TransactionType
 
@@ -140,8 +142,13 @@ class CosmosFeeService(
                 )
             Chain.Akash ->
                 GasFees(limit = gasLimit.toBigInteger(), amount = AKASH_MIN_FEE_UAKT.toBigInteger())
-            Chain.GaiaChain,
-            Chain.Qbtc -> GasFees(limit = gasLimit.toBigInteger(), amount = 7500.toBigInteger())
+            Chain.GaiaChain ->
+                GasFees(limit = gasLimit.toBigInteger(), amount = 7500.toBigInteger())
+            Chain.Qbtc ->
+                GasFees(
+                    limit = gasLimit.toBigInteger(),
+                    amount = qbtcFeeAmount(transaction, gasLimit),
+                )
             Chain.Terra ->
                 GasFees(limit = gasLimit.toBigInteger(), amount = terraFeeAmount(gasLimit))
             Chain.Noble -> GasFees(limit = gasLimit.toBigInteger(), amount = 20000L.toBigInteger())
@@ -175,6 +182,27 @@ class CosmosFeeService(
                     .toBigDecimal()
                     .divide(staticLimit.toBigDecimal(), MathContext.DECIMAL64)
         }
+
+    private suspend fun qbtcFeeAmount(
+        transaction: BlockchainTransaction,
+        gasLimit: Long,
+    ): BigInteger {
+        if (transaction !is Transfer || !transaction.coin.isNativeToken || transaction.isDeposit) {
+            return QbtcSendFee.fallback
+        }
+
+        val minimumGasPrice =
+            try {
+                withTimeoutOrNull(3_000L) {
+                    cosmosApiFactory.createCosmosApi(Chain.Qbtc).getMinimumGasPrice()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        return QbtcSendFee.amount(minimumGasPrice, gasLimit)
+    }
 
     /**
      * Simulates the unsigned transaction and returns `gas_info.gas_used`, or `null` to fall back to

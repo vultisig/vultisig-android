@@ -39,6 +39,7 @@ import com.vultisig.wallet.data.blockchain.sui.SuiAddressBalanceSendPreparer
 import com.vultisig.wallet.data.blockchain.sui.SuiFeeService.Companion.SUI_DEFAULT_GAS_BUDGET
 import com.vultisig.wallet.data.blockchain.utxo.SpendableUtxos
 import com.vultisig.wallet.data.chains.helpers.CardanoHelper
+import com.vultisig.wallet.data.chains.helpers.CosmosHelper
 import com.vultisig.wallet.data.chains.helpers.NearHelper
 import com.vultisig.wallet.data.chains.helpers.SOLANA_PRIORITY_FEE_LIMIT
 import com.vultisig.wallet.data.chains.helpers.SOLANA_PRIORITY_FEE_PRICE
@@ -495,6 +496,16 @@ constructor(
                         gas = gasFee.value,
                         ibcDenomTraces = denomTrace,
                         transactionType = transactionType,
+                        gasLimit =
+                            if (
+                                chain == Chain.Qbtc &&
+                                    token.isNativeToken &&
+                                    !isSwap &&
+                                    !isDeposit &&
+                                    transactionType == TransactionType.TRANSACTION_TYPE_UNSPECIFIED
+                            ) {
+                                CosmosHelper.getChainGasLimit(chain).toBigInteger()
+                            } else null,
                     )
                 )
             }

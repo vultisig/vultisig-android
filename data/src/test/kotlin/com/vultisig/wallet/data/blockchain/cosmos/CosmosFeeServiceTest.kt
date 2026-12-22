@@ -2,18 +2,23 @@ package com.vultisig.wallet.data.blockchain.cosmos
 
 import com.vultisig.wallet.data.api.CosmosApi
 import com.vultisig.wallet.data.api.CosmosApiFactory
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcSendFee
 import com.vultisig.wallet.data.blockchain.model.GasFees
 import com.vultisig.wallet.data.blockchain.model.Transfer
 import com.vultisig.wallet.data.blockchain.model.VaultData
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.math.BigInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.TestTimeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
@@ -29,6 +34,7 @@ class CosmosFeeServiceTest {
     init {
         // Default live burn-tax rate (0.5%) for Terra Classic taxable sends.
         coEvery { cosmosApi.getTerraClassicBurnTaxRate() } returns "0.005"
+        coEvery { cosmosApi.getMinimumGasPrice() } returns null
     }
 
     private fun transfer(
@@ -62,9 +68,66 @@ class CosmosFeeServiceTest {
     }
 
     @Test
-    fun `QBTC fee amount is 7500`() = runTest {
+    fun `QBTC falls back to 7500 when the price is unavailable`() = runTest {
         val fee = feeService.calculateDefaultFees(transfer(Chain.Qbtc)) as GasFees
         assertEquals(BigInteger("7500"), fee.amount)
+    }
+
+    @Test
+    fun `QBTC native send prices the signed limit using the live minimum`() = runTest {
+        coEvery { cosmosApi.getMinimumGasPrice() } returns "0.002500000000000000qbtc"
+
+        val fee = feeService.calculateFees(transfer(Chain.Qbtc)) as GasFees
+
+        assertEquals(BigInteger("300000"), fee.limit)
+        assertEquals(BigInteger("750"), fee.amount)
+        coVerify(exactly = 0) { cosmosApi.simulate(any()) }
+    }
+
+    @Test
+    fun `QBTC selects its denom and rounds up fractional fees`() {
+        assertEquals(BigInteger("751"), QbtcSendFee.amount("0.0025qbtc", 300_001L))
+        assertEquals(BigInteger("9000"), QbtcSendFee.amount("0.025uatom,0.03qbtc", 300_000L))
+        assertEquals(BigInteger.ONE, QbtcSendFee.amount("0.000000000000000001qbtc", 300_000L))
+    }
+
+    @Test
+    fun `QBTC rejects missing invalid zero and implausible prices`() {
+        for (price in listOf(null, "", "invalid", "0.0025uatom", "0qbtc", "1000qbtc")) {
+            assertEquals(BigInteger("7500"), QbtcSendFee.amount(price, 300_000L))
+        }
+    }
+
+    @Test
+    fun `QBTC keeps the fixed fee for token sends and deposits`() = runTest {
+        coEvery { cosmosApi.getMinimumGasPrice() } returns "0.0025qbtc"
+
+        val tokenFee = feeService.calculateFees(transfer(Chain.Qbtc, isNativeToken = false))
+        val depositFee = feeService.calculateFees(transfer(Chain.Qbtc).copy(isDeposit = true))
+
+        assertEquals(BigInteger("7500"), tokenFee.amount)
+        assertEquals(BigInteger("7500"), depositFee.amount)
+        coVerify(exactly = 0) { cosmosApi.getMinimumGasPrice() }
+    }
+
+    @Test
+    fun `QBTC falls back when the price request fails or times out`() = runTest {
+        coEvery { cosmosApi.getMinimumGasPrice() } throws IllegalStateException("Unavailable")
+        assertEquals(BigInteger("7500"), feeService.calculateFees(transfer(Chain.Qbtc)).amount)
+
+        coEvery { cosmosApi.getMinimumGasPrice() } coAnswers
+            {
+                delay(10_000)
+                "0.0025qbtc"
+            }
+        assertEquals(BigInteger("7500"), feeService.calculateFees(transfer(Chain.Qbtc)).amount)
+    }
+
+    @Test
+    fun `QBTC propagates cancellation of the fee estimate`() = runTest {
+        coEvery { cosmosApi.getMinimumGasPrice() } throws CancellationException()
+
+        assertFailsWith<CancellationException> { feeService.calculateFees(transfer(Chain.Qbtc)) }
     }
 
     @Test
