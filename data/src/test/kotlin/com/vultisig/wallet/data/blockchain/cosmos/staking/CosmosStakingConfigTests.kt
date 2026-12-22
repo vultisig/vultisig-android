@@ -51,7 +51,7 @@ class CosmosStakingConfigTests {
     @Test
     fun `QBTC entry matches pinned values`() {
         val entry = CosmosStakingConfig.entryFor(Chain.Qbtc)
-        assertEquals("qbtc", entry.chainId)
+        assertEquals("qbtc-1", entry.chainId)
         // `qbtc` is lowercase and NOT a micro-denom (8 decimals) — verified on the live
         // qbtc-testnet LCD `staking/params.bond_denom`.
         assertEquals("qbtc", entry.bondDenom)
