@@ -177,6 +177,32 @@ internal class QbtcClaimViewModelTest {
         }
 
     @Test
+    fun `snapshot loading blocks a claim even if a previous load selected utxos`() =
+        runTest(testDispatcher) {
+            coEvery { loadClaimableUtxos(BTC_ADDRESS) } returnsMany
+                listOf(
+                    QbtcClaimLoadResult.Available(utxos(2)),
+                    QbtcClaimLoadResult.Blocked(QbtcClaimBlockedReason.SnapshotLoading),
+                )
+            val vm = viewModel()
+            advanceUntilIdle()
+            val selectedKey = (vm.uiState.value as QbtcClaimUiState.Selecting).selectedKeys.first()
+
+            vm.retry()
+            advanceUntilIdle()
+            vm.toggle(selectedKey)
+            vm.confirm(fastVaultPassword = "pw")
+            vm.startSecureVaultClaim()
+            advanceUntilIdle()
+
+            assertEquals(
+                QbtcClaimUiState.Blocked(QbtcClaimBlockedReason.SnapshotLoading),
+                vm.uiState.value,
+            )
+            coVerify(exactly = 0) { roundRunner.run(any()) }
+        }
+
+    @Test
     fun `load maps a maturing result to the maturing state with confirmation and block counts`() =
         runTest(testDispatcher) {
             coEvery { loadClaimableUtxos(BTC_ADDRESS) } returns

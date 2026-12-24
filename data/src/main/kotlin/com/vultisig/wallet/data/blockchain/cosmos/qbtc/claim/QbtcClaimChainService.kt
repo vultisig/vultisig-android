@@ -4,7 +4,9 @@ import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcNetworkConfig
 import com.vultisig.wallet.data.utils.bodyOrThrow
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.http.HttpStatusCode
+import java.util.Base64
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -29,13 +31,16 @@ internal sealed interface QbtcUtxoStatus {
 }
 
 /**
- * Queries the QBTC chain for claim eligibility: the `ClaimWithProofDisabled` kill-switch and
- * per-UTXO status. Mirrors iOS `QBTCChainService` and the SDK's `getClaimWithProofDisabled` /
- * `getClaimableUtxos` cross-check.
+ * Queries the QBTC chain for claim eligibility: the `ClaimWithProofDisabled` kill-switch, genesis
+ * snapshot readiness and per-UTXO status. Mirrors iOS `QBTCChainService` and the SDK's
+ * `getClaimWithProofDisabled` / `getClaimableUtxos` cross-check.
  */
 internal interface QbtcClaimChainService {
     /** True when the chain has disabled the claim-with-proof feature. */
     suspend fun isClaimWithProofDisabled(): Boolean
+
+    /** True when the chain has loaded every genesis UTXO snapshot chunk. */
+    suspend fun isGenesisSnapshotLoaded(): Boolean
 
     /**
      * Drops UTXOs the chain has already paid out or never indexed, and rewrites each survivor's
@@ -58,6 +63,30 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
             response.param.value.toIntOrNull()
                 ?: error("Invalid ClaimWithProofDisabled value: ${response.param.value}")
         return value > 0
+    }
+
+    override suspend fun isGenesisSnapshotLoaded(): Boolean {
+        // The loaded count is an unsigned 64-bit big-endian collection value. The next chunk
+        // uses those same bytes as its key suffix. A missing count means zero; a missing next
+        // hash means the snapshot is complete (or there is no snapshot).
+        val nextChunk =
+            getSnapshotStoreValue("genesis_chunks_loaded".encodeToByteArray())
+                ?: ByteArray(Long.SIZE_BYTES)
+        check(nextChunk.size == Long.SIZE_BYTES) { "Invalid QBTC snapshot chunk count" }
+        val nextHashKey = "genesis_chunk_hashes".encodeToByteArray() + nextChunk
+        return getSnapshotStoreValue(nextHashKey) == null
+    }
+
+    private suspend fun getSnapshotStoreValue(key: ByteArray): ByteArray? {
+        val response =
+            httpClient
+                .get("${QbtcNetworkConfig.REST_URL}/cosmos/base/tendermint/v1beta1/abci_query") {
+                    parameter("path", "/store/qbtc/key")
+                    parameter("data", Base64.getEncoder().encodeToString(key))
+                }
+                .bodyOrThrow<QbtcAbciResponseJson>()
+        check(response.code == 0) { "QBTC snapshot state query failed (${response.code})" }
+        return response.value?.takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) }
     }
 
     override suspend fun filterClaimable(utxos: List<ClaimableUtxo>): List<ClaimableUtxo> =
@@ -110,6 +139,8 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
 @Serializable private class QbtcParamResponseJson(val param: QbtcParam)
 
 @Serializable private class QbtcParam(val key: String = "", val value: String)
+
+@Serializable private class QbtcAbciResponseJson(val code: Int, val value: String? = null)
 
 @Serializable private class QbtcUtxoResponseJson(val utxo: QbtcUtxoEntry? = null)
 

@@ -1778,6 +1778,9 @@
     <string name="qbtc_claim_failed">청구 실패</string>
     <string name="qbtc_claim_unavailable_title">청구가 비활성화됨</string>
     <string name="qbtc_claim_unavailable_detail">QBTC 청구가 네트워크에서 일시적으로 비활성화되었습니다. 나중에 다시 시도해 주세요.</string>
+    <string name="qbtc_claim_snapshot_loading_title">QBTC 스냅샷 대기 중</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC가 아직 초기 Bitcoin UTXO 데이터를 불러오는 중입니다. 나중에 다시 시도해 주세요.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">QBTC 스냅샷이 준비되었는지 확인하지 못했습니다. 다시 시도해 주세요.</string>
     <string name="qbtc_claim_unsupported_address_title">지원되지 않는 주소</string>
     <string name="qbtc_claim_failed_to_load_title">청구 가능한 UTXO를 불러올 수 없습니다</string>
     <string name="qbtc_claim_no_utxos_title">청구할 항목 없음</string>

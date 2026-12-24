@@ -1765,6 +1765,9 @@
     <string name="qbtc_claim_failed">Reclamación fallida</string>
     <string name="qbtc_claim_unavailable_title">La reclamación está deshabilitada</string>
     <string name="qbtc_claim_unavailable_detail">La reclamación de QBTC está temporalmente deshabilitada en la red. Por favor, inténtalo de nuevo más tarde.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Esperando la instantánea de QBTC</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC todavía está cargando los datos iniciales de UTXOs de Bitcoin. Inténtalo de nuevo más tarde.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">No se pudo comprobar si la instantánea de QBTC está lista. Inténtalo de nuevo.</string>
     <string name="qbtc_claim_unsupported_address_title">Dirección no compatible</string>
     <string name="qbtc_claim_failed_to_load_title">No se pudieron cargar los UTXOs reclamables</string>
     <string name="qbtc_claim_no_utxos_title">Nada que reclamar</string>

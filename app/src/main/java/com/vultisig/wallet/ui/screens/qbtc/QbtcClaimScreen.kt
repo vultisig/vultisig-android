@@ -500,6 +500,10 @@ private fun ClaimBlockedScreen(
         when (reason) {
             QbtcClaimBlockedReason.KillSwitchClosed ->
                 stringResource(R.string.qbtc_claim_unavailable_title)
+            QbtcClaimBlockedReason.SnapshotLoading ->
+                stringResource(R.string.qbtc_claim_snapshot_loading_title)
+            QbtcClaimBlockedReason.SnapshotCheckFailed ->
+                stringResource(R.string.qbtc_claim_failed_to_load_title)
             is QbtcClaimBlockedReason.UnsupportedBtcAddress ->
                 stringResource(R.string.qbtc_claim_unsupported_address_title)
             is QbtcClaimBlockedReason.UtxoFetchFailed ->
@@ -510,14 +514,21 @@ private fun ClaimBlockedScreen(
         when (reason) {
             QbtcClaimBlockedReason.KillSwitchClosed ->
                 stringResource(R.string.qbtc_claim_unavailable_detail)
+            QbtcClaimBlockedReason.SnapshotLoading ->
+                stringResource(R.string.qbtc_claim_snapshot_loading_detail)
+            QbtcClaimBlockedReason.SnapshotCheckFailed ->
+                stringResource(R.string.qbtc_claim_snapshot_check_failed_detail)
             is QbtcClaimBlockedReason.UnsupportedBtcAddress -> reason.detail
             is QbtcClaimBlockedReason.UtxoFetchFailed -> reason.message
             QbtcClaimBlockedReason.NoUtxos -> stringResource(R.string.qbtc_claim_no_utxos_detail)
         }
-    // Only a transient fetch failure is worth a retry; the rest are terminal for this session.
     val retryButton =
-        (reason as? QbtcClaimBlockedReason.UtxoFetchFailed)?.let {
-            ErrorViewButtonUiModel(text = stringResource(R.string.try_again), onClick = onRetry)
+        when (reason) {
+            QbtcClaimBlockedReason.SnapshotLoading,
+            QbtcClaimBlockedReason.SnapshotCheckFailed,
+            is QbtcClaimBlockedReason.UtxoFetchFailed ->
+                ErrorViewButtonUiModel(text = stringResource(R.string.try_again), onClick = onRetry)
+            else -> null
         }
     ErrorView(title = title, description = detail, buttonUiModel = retryButton, onBack = onBack)
 }

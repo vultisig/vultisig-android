@@ -1765,6 +1765,9 @@
     <string name="qbtc_claim_failed">Abruf fehlgeschlagen</string>
     <string name="qbtc_claim_unavailable_title">Abrufen ist deaktiviert</string>
     <string name="qbtc_claim_unavailable_detail">Das Abrufen von QBTC ist im Netzwerk vorübergehend deaktiviert. Bitte versuchen Sie es später erneut.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Warten auf den QBTC-Snapshot</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC lädt noch die anfänglichen Bitcoin-UTXO-Daten. Bitte versuchen Sie es später erneut.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">Der Status des QBTC-Snapshots konnte nicht geprüft werden. Bitte versuchen Sie es erneut.</string>
     <string name="qbtc_claim_unsupported_address_title">Adresse nicht unterstützt</string>
     <string name="qbtc_claim_failed_to_load_title">Abrufbare UTXOs konnten nicht geladen werden</string>
     <string name="qbtc_claim_no_utxos_title">Nichts zum Abrufen</string>

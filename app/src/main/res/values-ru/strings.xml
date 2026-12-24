@@ -1781,6 +1781,9 @@
     <string name="qbtc_claim_failed">Получение не удалось</string>
     <string name="qbtc_claim_unavailable_title">Получение отключено</string>
     <string name="qbtc_claim_unavailable_detail">Получение QBTC временно отключено в сети. Пожалуйста, попробуйте позже.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Ожидание снимка QBTC</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC ещё загружает начальные данные UTXO Bitcoin. Попробуйте позже.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">Не удалось проверить готовность снимка QBTC. Попробуйте ещё раз.</string>
     <string name="qbtc_claim_unsupported_address_title">Адрес не поддерживается</string>
     <string name="qbtc_claim_failed_to_load_title">Не удалось загрузить UTXO для получения</string>
     <string name="qbtc_claim_no_utxos_title">Нечего получать</string>

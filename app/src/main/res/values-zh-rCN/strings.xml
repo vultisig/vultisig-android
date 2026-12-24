@@ -2085,6 +2085,9 @@
     <string name="qbtc_claim_failed">提取失败</string>
     <string name="qbtc_claim_unavailable_title">提取已禁用</string>
     <string name="qbtc_claim_unavailable_detail">QBTC 提取已在网络上暂时禁用。请稍后重试。</string>
+    <string name="qbtc_claim_snapshot_loading_title">等待 QBTC 快照</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC 仍在加载初始 Bitcoin UTXO 数据。请稍后重试。</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">无法检查 QBTC 快照是否就绪。请重试。</string>
     <string name="qbtc_claim_unsupported_address_title">不支持的地址</string>
     <string name="qbtc_claim_failed_to_load_title">无法加载可提取的 UTXO</string>
     <string name="qbtc_claim_no_utxos_title">无可提取项</string>

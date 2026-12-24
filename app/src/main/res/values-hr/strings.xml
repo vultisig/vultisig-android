@@ -1776,6 +1776,9 @@
     <string name="qbtc_claim_failed">Preuzimanje nije uspjelo</string>
     <string name="qbtc_claim_unavailable_title">Preuzimanje je onemogućeno</string>
     <string name="qbtc_claim_unavailable_detail">Preuzimanje QBTC-a privremeno je onemogućeno na mreži. Molimo pokušajte ponovno kasnije.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Čeka se QBTC snimka stanja</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC još učitava početne podatke o Bitcoin UTXO-ima. Pokušajte ponovno kasnije.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">Nije moguće provjeriti je li QBTC snimka stanja spremna. Pokušajte ponovno.</string>
     <string name="qbtc_claim_unsupported_address_title">Adresa nije podržana</string>
     <string name="qbtc_claim_failed_to_load_title">Nije moguće učitati UTXO-ove za preuzimanje</string>
     <string name="qbtc_claim_no_utxos_title">Ništa za preuzimanje</string>

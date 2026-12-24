@@ -231,6 +231,7 @@ constructor(
     }
 
     fun toggle(key: String) {
+        if (uiState.value !is QbtcClaimUiState.Selecting) return
         when {
             key in selectedKeys -> selectedKeys.remove(key)
             selectedKeys.size < QbtcClaimConfig.MAX_CLAIM_UTXOS -> selectedKeys.add(key)
@@ -292,6 +293,7 @@ constructor(
      */
     private fun readyClaim(): ReadyClaim? {
         if (claimJob?.isActive == true) return null
+        if (uiState.value !is QbtcClaimUiState.Selecting) return null
         if (!canConfirm()) return null
         val vault = vault ?: return null
         val btcCoin = btcCoin ?: return null

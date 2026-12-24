@@ -9,6 +9,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import java.util.Base64
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -55,6 +57,65 @@ class QbtcClaimChainServiceTest {
                 )
                 .isClaimWithProofDisabled()
         assertFalse(enabled)
+    }
+
+    @Test
+    fun `snapshot is ready when there is no snapshot or no next chunk hash`() = runTest {
+        val count = ByteArray(Long.SIZE_BYTES).also { it[7] = 248.toByte() }
+        assertTrue(snapshotService(count = null, nextHash = null).isGenesisSnapshotLoaded())
+        assertTrue(snapshotService(count = count, nextHash = null).isGenesisSnapshotLoaded())
+    }
+
+    @Test
+    fun `snapshot is loading when the next chunk hash exists`() = runTest {
+        val count = ByteArray(Long.SIZE_BYTES).also { it[7] = 248.toByte() }
+        assertFalse(snapshotService(count, ByteArray(32) { 1 }).isGenesisSnapshotLoaded())
+    }
+
+    @Test
+    fun `snapshot query rejects malformed count and ABCI errors`() = runTest {
+        assertFailsWith<IllegalStateException> {
+            snapshotService(count = byteArrayOf(1), nextHash = null).isGenesisSnapshotLoaded()
+        }
+        assertFailsWith<IllegalStateException> {
+            snapshotService(count = null, nextHash = null, code = 2).isGenesisSnapshotLoaded()
+        }
+    }
+
+    private fun snapshotService(
+        count: ByteArray?,
+        nextHash: ByteArray?,
+        code: Int = 0,
+    ): QbtcClaimChainServiceImpl {
+        val client =
+            HttpClient(
+                MockEngine { request ->
+                    assertTrue(
+                        request.url.encodedPath.endsWith(
+                            "/cosmos/base/tendermint/v1beta1/abci_query"
+                        )
+                    )
+                    assertEquals("/store/qbtc/key", request.url.parameters["path"])
+                    val key = Base64.getDecoder().decode(request.url.parameters["data"])
+                    val value =
+                        if (key.contentEquals("genesis_chunks_loaded".encodeToByteArray())) {
+                            count
+                        } else {
+                            assertTrue(
+                                key.contentEquals(
+                                    "genesis_chunk_hashes".encodeToByteArray() +
+                                        (count ?: ByteArray(Long.SIZE_BYTES))
+                                )
+                            )
+                            nextHash
+                        }
+                    val encoded = value?.let { Base64.getEncoder().encodeToString(it) }.orEmpty()
+                    respond("""{"code":$code,"value":"$encoded"}""", headers = jsonHeaders)
+                }
+            ) {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+        return QbtcClaimChainServiceImpl(client)
     }
 
     @Test

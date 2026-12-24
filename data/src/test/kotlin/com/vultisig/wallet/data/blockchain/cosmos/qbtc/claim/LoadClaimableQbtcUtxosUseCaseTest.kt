@@ -26,6 +26,7 @@ class LoadClaimableQbtcUtxosUseCaseTest {
                 is QbtcClaimBlockedReason.UnsupportedBtcAddress
         )
         assertEquals(0, chain.disabledCalls)
+        assertEquals(0, chain.snapshotCalls)
         assertEquals(0, utxos.fetchCalls)
     }
 
@@ -52,6 +53,33 @@ class LoadClaimableQbtcUtxosUseCaseTest {
             QbtcClaimBlockedReason.KillSwitchClosed,
             (result as QbtcClaimLoadResult.Blocked).reason,
         )
+    }
+
+    @Test
+    fun `pending genesis snapshot blocks before utxo fetch`() = runTest {
+        val chain = FakeChainService(snapshotLoaded = false)
+        val utxos = FakeUtxosService(listOf(candidate))
+        val result = useCase(chain, utxos).invoke(p2wpkh)
+
+        assertEquals(
+            QbtcClaimBlockedReason.SnapshotLoading,
+            (result as QbtcClaimLoadResult.Blocked).reason,
+        )
+        assertEquals(1, chain.snapshotCalls)
+        assertEquals(0, utxos.fetchCalls)
+    }
+
+    @Test
+    fun `genesis snapshot query failure blocks before utxo fetch`() = runTest {
+        val chain = FakeChainService(snapshotError = IllegalStateException("unavailable"))
+        val utxos = FakeUtxosService(listOf(candidate))
+        val result = useCase(chain, utxos).invoke(p2wpkh)
+
+        assertEquals(
+            QbtcClaimBlockedReason.SnapshotCheckFailed,
+            (result as QbtcClaimLoadResult.Blocked).reason,
+        )
+        assertEquals(0, utxos.fetchCalls)
     }
 
     @Test
@@ -189,14 +217,23 @@ class LoadClaimableQbtcUtxosUseCaseTest {
         private val disabled: Boolean = false,
         private val disabledError: Throwable? = null,
         private val dropsAll: Boolean = false,
+        private val snapshotLoaded: Boolean = true,
+        private val snapshotError: Throwable? = null,
     ) : QbtcClaimChainService {
         var disabledCalls = 0
+        var snapshotCalls = 0
         var filteredArgument: List<ClaimableUtxo>? = null
 
         override suspend fun isClaimWithProofDisabled(): Boolean {
             disabledCalls++
             disabledError?.let { throw it }
             return disabled
+        }
+
+        override suspend fun isGenesisSnapshotLoaded(): Boolean {
+            snapshotCalls++
+            snapshotError?.let { throw it }
+            return snapshotLoaded
         }
 
         // Records what it was asked to cross-check. Identity filter by default — the use-case test

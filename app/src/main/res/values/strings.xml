@@ -1821,6 +1821,9 @@
     <string name="qbtc_claim_failed">Claim failed</string>
     <string name="qbtc_claim_unavailable_title">Claiming is disabled</string>
     <string name="qbtc_claim_unavailable_detail">QBTC claiming is temporarily disabled on the network. Please try again later.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Waiting for QBTC snapshot</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC is still loading its initial Bitcoin UTXO data. Please try again later.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">Could not check QBTC snapshot readiness. Please try again.</string>
     <string name="qbtc_claim_unsupported_address_title">Address not supported</string>
     <string name="qbtc_claim_failed_to_load_title">Couldn\'t load claimable UTXOs</string>
     <string name="qbtc_claim_no_utxos_title">Nothing to claim</string>

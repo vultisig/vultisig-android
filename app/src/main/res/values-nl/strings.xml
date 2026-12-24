@@ -1757,6 +1757,9 @@
     <string name="qbtc_claim_failed">Claimen mislukt</string>
     <string name="qbtc_claim_unavailable_title">Claimen is uitgeschakeld</string>
     <string name="qbtc_claim_unavailable_detail">Het claimen van QBTC is tijdelijk uitgeschakeld op het netwerk. Probeer het later opnieuw.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Wachten op QBTC-snapshot</string>
+    <string name="qbtc_claim_snapshot_loading_detail">QBTC laadt nog de initiële Bitcoin-UTXO-gegevens. Probeer het later opnieuw.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">Kan niet controleren of de QBTC-snapshot gereed is. Probeer het opnieuw.</string>
     <string name="qbtc_claim_unsupported_address_title">Adres niet ondersteund</string>
     <string name="qbtc_claim_failed_to_load_title">Kan claimbare UTXO\'s niet laden</string>
     <string name="qbtc_claim_no_utxos_title">Niets om te claimen</string>

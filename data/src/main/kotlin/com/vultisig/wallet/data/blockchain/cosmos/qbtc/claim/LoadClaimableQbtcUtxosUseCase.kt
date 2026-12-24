@@ -8,6 +8,10 @@ import timber.log.Timber
 sealed interface QbtcClaimBlockedReason {
     data object KillSwitchClosed : QbtcClaimBlockedReason
 
+    data object SnapshotLoading : QbtcClaimBlockedReason
+
+    data object SnapshotCheckFailed : QbtcClaimBlockedReason
+
     data class UnsupportedBtcAddress(val detail: String) : QbtcClaimBlockedReason
 
     data class UtxoFetchFailed(val message: String) : QbtcClaimBlockedReason
@@ -29,10 +33,10 @@ sealed interface QbtcClaimLoadResult {
 }
 
 /**
- * Runs the claim eligibility pipeline for a Bitcoin address: address-type guard, kill-switch check,
- * Blockchair UTXO fetch, then the chain's already-claimed cross-check. Any failure that would block
- * a real claim collapses to a [QbtcClaimLoadResult.Blocked] reason so the UI never lies about
- * what's claimable. Mirrors iOS `QBTCClaimViewModel.load`.
+ * Runs the claim eligibility pipeline for a Bitcoin address: address-type guard, kill-switch and
+ * snapshot checks, Blockchair UTXO fetch, then the chain's already-claimed cross-check. Any failure
+ * that would block a real claim collapses to a [QbtcClaimLoadResult.Blocked] reason so the UI never
+ * lies about what's claimable. Mirrors iOS `QBTCClaimViewModel.load`.
  */
 interface LoadClaimableQbtcUtxosUseCase {
     suspend operator fun invoke(btcAddress: String): QbtcClaimLoadResult
@@ -69,6 +73,19 @@ constructor(
             }
         if (disabled) {
             return QbtcClaimLoadResult.Blocked(QbtcClaimBlockedReason.KillSwitchClosed)
+        }
+
+        val snapshotLoaded =
+            try {
+                chainService.isGenesisSnapshotLoaded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "QBTC genesis snapshot readiness check failed; failing closed")
+                return QbtcClaimLoadResult.Blocked(QbtcClaimBlockedReason.SnapshotCheckFailed)
+            }
+        if (!snapshotLoaded) {
+            return QbtcClaimLoadResult.Blocked(QbtcClaimBlockedReason.SnapshotLoading)
         }
 
         val (claimableMature, maturing) =

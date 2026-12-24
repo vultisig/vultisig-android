@@ -1763,6 +1763,9 @@
     <string name="qbtc_claim_failed">Resgate falhou</string>
     <string name="qbtc_claim_unavailable_title">O resgate está desativado</string>
     <string name="qbtc_claim_unavailable_detail">O resgate de QBTC está temporariamente desativado na rede. Por favor, tente novamente mais tarde.</string>
+    <string name="qbtc_claim_snapshot_loading_title">Aguardando o snapshot do QBTC</string>
+    <string name="qbtc_claim_snapshot_loading_detail">O QBTC ainda está carregando os dados iniciais de UTXOs de Bitcoin. Tente novamente mais tarde.</string>
+    <string name="qbtc_claim_snapshot_check_failed_detail">Não foi possível verificar se o snapshot do QBTC está pronto. Tente novamente.</string>
     <string name="qbtc_claim_unsupported_address_title">Endereço não suportado</string>
     <string name="qbtc_claim_failed_to_load_title">Não foi possível carregar os UTXOs resgatáveis</string>
     <string name="qbtc_claim_no_utxos_title">Nada para resgatar</string>
