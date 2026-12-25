@@ -281,8 +281,7 @@ constructor(
             }
         ) {
             val coin = resolveCoin(vaultId)
-            // QBTC's verified min_tx_fee floor (min_gas_price is 0, so this flat amount is the
-            // whole fee); CosmosFeeService returns 7_500 for QBTC, ~9x this.
+            // Governance votes use the staking configuration's flat fee.
             val feeAmount = BigInteger.valueOf(CosmosStakingConfig.feeAmountFor(Chain.Qbtc))
             val gasFee = TokenValue(value = feeAmount, token = coin)
 

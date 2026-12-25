@@ -482,6 +482,13 @@ private fun CustomMessageDetail(signMessage: SignMessageTransactionUiModel?, sig
         value = signMessage.method,
     )
 
+    signMessage.envelopeText?.let {
+        SignMessageCard(
+            title = stringResource(R.string.verify_sign_message_decoded_message),
+            value = it,
+        )
+    }
+
     SignMessageCard(
         title = stringResource(R.string.verify_sign_message_message_sign),
         value = signMessage.displayMessage,

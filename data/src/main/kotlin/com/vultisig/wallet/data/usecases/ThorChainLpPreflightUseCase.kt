@@ -9,10 +9,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 /**
- * Reason a THORChain add-liquidity inbound was blocked before it could be broadcast.
+ * Reason a THORChain LP add or withdraw was blocked before it could be broadcast.
  *
  * Each case mirrors a signal the network publishes that — left unchecked — would have caused
- * THORChain to accept the inbound, refund it, and leave the user out the inbound gas.
+ * THORChain to reject or refund the transaction and leave the user out the gas.
  */
 sealed class ThorChainLpPreflightBlock {
     /**
@@ -24,7 +24,8 @@ sealed class ThorChainLpPreflightBlock {
     /**
      * The pool asset's chain refuses the add: mimir `HALT<CHAIN>LP`/`HALT<CHAIN>CHAIN`, or — for a
      * RUNE-side add — its `/thorchain/inbound_addresses` entry reporting a chain halt, a trading
-     * halt, or paused LP actions.
+     * halt, or paused LP actions. A withdraw is refused only on that inbound entry's paused LP
+     * actions.
      */
     data class ChainLpHalted(val chainPrefix: String) : ThorChainLpPreflightBlock()
 
@@ -70,6 +71,14 @@ interface ThorChainLpPreflightUseCase {
         isPairedAdd: Boolean,
         checkAssetChainInbound: Boolean,
     ): ThorChainLpPreflightBlock?
+
+    /**
+     * Returns [ThorChainLpPreflightBlock.ChainLpHalted] when the `/thorchain/inbound_addresses` entry
+     * for [pool]'s chain reports paused LP actions (thornode's `IsLPPaused`). Any other refusal fails
+     * the native withdraw for at most its fee, so it is not checked. THORChain's own pools have no
+     * inbound entry and pass, as does a failed read. `null` means the withdraw is allowed.
+     */
+    suspend fun checkWithdraw(pool: String): ThorChainLpPreflightBlock?
 }
 
 internal class ThorChainLpPreflightUseCaseImpl
@@ -84,7 +93,7 @@ constructor(
         isPairedAdd: Boolean,
         checkAssetChainInbound: Boolean,
     ): ThorChainLpPreflightBlock? = coroutineScope {
-        val chainPrefix = pool.substringBefore('.', missingDelimiterValue = "").uppercase()
+        val chainPrefix = pool.chainPrefix()
 
         val lpPausedDeferred = async { probe { mimirRepository.isLpPaused(pool) } }
         val chainHaltedDeferred = async {
@@ -115,6 +124,17 @@ constructor(
         }
     }
 
+    override suspend fun checkWithdraw(pool: String): ThorChainLpPreflightBlock? {
+        val chainPrefix = pool.chainPrefix()
+        val isLpPaused = probe {
+            thorChainApi
+                .getTHORChainInboundAddresses()
+                .firstOrNull { it.chain.equals(chainPrefix, ignoreCase = true) }
+                ?.chainLPActionsPaused
+        }
+        return if (isLpPaused == true) ThorChainLpPreflightBlock.ChainLpHalted(chainPrefix) else null
+    }
+
     private suspend fun isInboundHalted(chainPrefix: String): Boolean? =
         thorChainApi
             .getTHORChainInboundAddresses()
@@ -125,6 +145,9 @@ constructor(
                     it.chainTradingPaused ||
                     it.chainLPActionsPaused
             }
+
+    private fun String.chainPrefix(): String =
+        substringBefore('.', missingDelimiterValue = "").uppercase()
 
     private fun cancelAll(vararg deferreds: Deferred<*>) {
         deferreds.forEach { it.cancel() }

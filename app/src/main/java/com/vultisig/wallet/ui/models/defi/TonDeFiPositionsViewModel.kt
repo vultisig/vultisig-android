@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vultisig.wallet.R
-import com.vultisig.wallet.data.api.chains.ton.TonAccountStakingInfoJson
+import com.vultisig.wallet.data.api.chains.ton.stakedTotal
 import com.vultisig.wallet.data.api.chains.ton.TonStakingApi
 import com.vultisig.wallet.data.blockchain.ton.TonLiquidStakingService
 import com.vultisig.wallet.data.blockchain.ton.TonNominatorPool
@@ -56,9 +56,9 @@ internal data class TonStakingUiModel(
     val apy: String? = null,
     val hasPosition: Boolean = false,
     /**
-     * A withdrawal is in flight (`pending_withdraw`/`ready_withdraw` > 0). The pool returns the
-     * staked balance at the next validation cycle, so stake/unstake are blocked until then to avoid
-     * stacking a second request against the same cycle.
+     * A withdrawal request is pending (`pending_withdraw` > 0), so stake/unstake are blocked. Once
+     * a Whales pool settles it (`ready_withdraw` > 0) it still needs a second `Withdraw` to pay
+     * out, so that state is not locked: Unstake claims it.
      */
     val isActionLocked: Boolean = false,
     val pendingWithdrawDisplay: String? = null,
@@ -267,8 +267,8 @@ constructor(
                     if (primary != null && hasStake) {
                         buildPositionUiModel(
                             staked = staked,
-                            pendingWithdraw =
-                                BigInteger.valueOf(primary.pendingWithdraw + primary.readyWithdraw),
+                            pendingWithdraw = BigInteger.valueOf(primary.pendingWithdraw),
+                            readyWithdraw = BigInteger.valueOf(primary.readyWithdraw),
                             poolAddress = primary.pool,
                             coin = tonCoin,
                             price = price,
@@ -374,6 +374,7 @@ constructor(
     private suspend fun buildPositionUiModel(
         staked: BigInteger,
         pendingWithdraw: BigInteger,
+        readyWithdraw: BigInteger,
         poolAddress: String,
         coin: Coin,
         price: BigDecimal,
@@ -419,7 +420,7 @@ constructor(
             hasPosition = true,
             isActionLocked = isLocked,
             pendingWithdrawDisplay =
-                pendingWithdraw
+                (pendingWithdraw + readyWithdraw)
                     .takeIf { it > BigInteger.ZERO }
                     ?.let {
                         it.toBigDecimal()
@@ -539,6 +540,3 @@ constructor(
         }
     }
 }
-
-private fun TonAccountStakingInfoJson.stakedTotal(): BigInteger =
-    BigInteger.valueOf(amount) + BigInteger.valueOf(pendingDeposit)

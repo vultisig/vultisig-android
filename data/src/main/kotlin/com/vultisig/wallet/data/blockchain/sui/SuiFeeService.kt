@@ -1,6 +1,7 @@
 package com.vultisig.wallet.data.blockchain.sui
 
 import com.vultisig.wallet.data.api.chains.SuiApi
+import com.vultisig.wallet.data.api.chains.SuiDryRunResponse
 import com.vultisig.wallet.data.blockchain.FeeService
 import com.vultisig.wallet.data.blockchain.model.BlockchainTransaction
 import com.vultisig.wallet.data.blockchain.model.Fee
@@ -63,30 +64,59 @@ class SuiFeeService @Inject constructor(private val suiApi: SuiApi) : FeeService
         val referenceGasPriceDeferred = async { suiApi.getReferenceGasPrice() }
         val allCoinsDeferred = async { suiApi.getAllCoins(fromAddress) }
 
+        addressBalanceFeesOrNull(transaction, allCoinsDeferred.await())?.let {
+            return@coroutineScope it
+        }
+
         val keySignPayload =
             buildKeySignPayload(transaction, referenceGasPriceDeferred, allCoinsDeferred)
 
         val txSerialized = SuiHelper.getZeroSignedTransaction(keySignPayload)
 
         // Simulate Tx, and get safe gas budget, avoid subtracting storageRebate for safety
-        val dryRunResult = suiApi.dryRunTransaction(txSerialized)
-        val gasUsed = dryRunResult.effects.gasUsed
-        val gasBudget = gasUsed.computationCost.toBigInteger() + gasUsed.storageCost.toBigInteger()
-        val safeGasBudget = gasBudget.increaseByPercent(15)
-
-        // Check against min gas required by network, in some edge cases for small tx
-        // you might get less than 2000
-        val finalSafeGasBudget =
-            if (safeGasBudget < MIN_NETWORK_GAS_BUDGET) {
-                MIN_NETWORK_GAS_BUDGET
-            } else {
-                safeGasBudget
-            }
+        val finalSafeGasBudget = safeGasBudget(suiApi.dryRunTransaction(txSerialized))
 
         // fetch current gas price
         val gasPrice = referenceGasPriceDeferred.await()
 
         GasFees(price = gasPrice, limit = finalSafeGasBudget, amount = finalSafeGasBudget)
+    }
+
+    /**
+     * Fees for a send whose owned `Coin` objects cannot cover it at the default budget, priced on
+     * the SIP-58 address-balance transaction that will actually be signed; null when owned objects
+     * cover it and the Pay/PaySui estimate applies. Throws when even the address balance falls
+     * short.
+     */
+    private suspend fun addressBalanceFeesOrNull(
+        transaction: Transfer,
+        coins: List<SuiCoin>,
+    ): GasFees? {
+        if (transaction.amount <= BigInteger.ZERO) return null
+        val coin = transaction.coin
+        val shortfall =
+            SuiHelper.coinShortfall(
+                coins = coins,
+                isNativeToken = coin.isNativeToken,
+                contractAddress = coin.contractAddress,
+                amount = transaction.amount,
+                gasBudget = SUI_DEFAULT_GAS_BUDGET,
+                ticker = coin.ticker,
+            ) ?: return null
+        val send =
+            SuiAddressBalanceSendPreparer(suiApi)
+                .prepare(
+                    coin = coin,
+                    recipient = transaction.to.ifBlank { coin.address },
+                    amount = transaction.amount,
+                    coins = coins,
+                    isMax = transaction.isMax,
+                ) ?: throw shortfall
+        return GasFees(
+            price = send.referenceGasPrice,
+            limit = send.gasBudget,
+            amount = send.gasBudget,
+        )
     }
 
     private suspend fun buildKeySignPayload(
@@ -138,5 +168,19 @@ class SuiFeeService @Inject constructor(private val suiApi: SuiApi) : FeeService
         val MIN_NETWORK_GAS_BUDGET = 2000.toBigInteger()
 
         val SUI_DEFAULT_GAS_BUDGET = "3000000".toBigInteger()
+
+        private const val DRY_RUN_GAS_MARGIN_PERCENT = 15
+
+        /**
+         * Computation plus storage cost from a dry run, +15%, floored at the network minimum.
+         * Storage rebate is not subtracted, for safety.
+         */
+        fun safeGasBudget(dryRun: SuiDryRunResponse): BigInteger {
+            val gasUsed = dryRun.effects.gasUsed
+            val gasBudget =
+                gasUsed.computationCost.toBigInteger() + gasUsed.storageCost.toBigInteger()
+            // Small transactions can price under the minimum the network accepts.
+            return gasBudget.increaseByPercent(DRY_RUN_GAS_MARGIN_PERCENT).max(MIN_NETWORK_GAS_BUDGET)
+        }
     }
 }

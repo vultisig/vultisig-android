@@ -143,8 +143,10 @@ object CosmosStakingSignDataResolver {
         // Linear gas + fee scaling for batched-claim — single-msg flows use N=1 which collapses to
         // the base config values.
         val multiplier = msgsAny.size.coerceAtLeast(1).toLong()
-        val gasLimit = entry.gasLimit * multiplier
-        val feeAmount = entry.feeAmount * multiplier
+        val isRedelegate = payload is CosmosStakingPayload.Redelegate
+        val gasLimit = (if (isRedelegate) entry.redelegateGasLimit else entry.gasLimit) * multiplier
+        val feeAmount =
+            (if (isRedelegate) entry.redelegateFeeAmount else entry.feeAmount) * multiplier
 
         val bodyBytes = CosmosStakingHelper.buildTxBodyMulti(msgsAny, memo = "")
         val authInfoBytes =

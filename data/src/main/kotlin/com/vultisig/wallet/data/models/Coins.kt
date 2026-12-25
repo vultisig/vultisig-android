@@ -2133,7 +2133,49 @@ object Coins {
                 isNativeToken = false,
             )
 
-        val all = listOf(XRP, RLUSD)
+        /** Circle's USDC on the XRPL; the currency code is the 40-hex form of `USDC`. */
+        val USDC =
+            Coin(
+                chain = Chain.Ripple,
+                ticker = "USDC",
+                name = "USD Coin",
+                logo = "usdc",
+                address = "",
+                decimal = RIPPLE_TOKEN_DECIMALS,
+                hexPublicKey = "",
+                priceProviderID = "usd-coin",
+                contractAddress =
+                    rippleTokenContractAddress(
+                        currency = "5553444300000000000000000000000000000000",
+                        issuer = "rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE",
+                    ),
+                isNativeToken = false,
+            )
+
+        /**
+         * Equilibrium Games. The on-ledger currency code is the 40-hex form of `Equilibrium`, so
+         * the TrustSet and activation sheet read that name while the asset list shows `EQ`.
+         */
+        val EQ =
+            Coin(
+                chain = Chain.Ripple,
+                ticker = "EQ",
+                name = "Equilibrium Games",
+                logo =
+                    "https://coin-images.coingecko.com/coins/images/18959/large/USO9eUfE_400x400.jpg",
+                address = "",
+                decimal = RIPPLE_TOKEN_DECIMALS,
+                hexPublicKey = "",
+                priceProviderID = "equilibrium",
+                contractAddress =
+                    rippleTokenContractAddress(
+                        currency = "457175696C69627269756D000000000000000000",
+                        issuer = "rpakCr61Q92abPXJnVboKENmpKssWyHpwu",
+                    ),
+                isNativeToken = false,
+            )
+
+        val all = listOf(XRP, RLUSD, USDC, EQ)
     }
 
     object Solana {

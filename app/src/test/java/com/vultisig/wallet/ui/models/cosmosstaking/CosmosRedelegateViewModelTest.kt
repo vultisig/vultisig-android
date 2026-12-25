@@ -136,6 +136,13 @@ internal class CosmosRedelegateViewModelTest {
         )
 
     @Test
+    fun `LUNA move preflights a 0_02 LUNA fee`() = runTest {
+        coEvery { cosmosStakingService.fetchRedelegations(any(), any()) } returns emptyList()
+        val model = vm()
+        assertEquals(0, BigDecimal("0.02").compareTo(model.state.value.estimatedFee))
+    }
+
+    @Test
     fun `staked balance is prefilled from the source delegation`() = runTest {
         coEvery { cosmosStakingService.fetchRedelegations(any(), any()) } returns emptyList()
         val model = vm()

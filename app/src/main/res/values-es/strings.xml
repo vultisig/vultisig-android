@@ -1531,9 +1531,9 @@
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Ingresa tu frase semilla</string>
     <string name="import_seedphrase_subtitle">Deja un espacio entre cada palabra. Se admiten frases semilla de %1$s.</string>
-    <string name="import_seedphrase_subtitle_highlight">12 o 24 palabras</string>
-    <string name="import_seedphrase_hint">Ingresa las 12 o 24 palabras de tu frase semilla</string>
-    <string name="import_seedphrase_invalid_word_count">Ingresaste %1$s palabras. La frase semilla debe tener 12 o 24 palabras</string>
+    <string name="import_seedphrase_subtitle_highlight">12, 15, 18, 21 o 24 palabras</string>
+    <string name="import_seedphrase_hint">Ingresa las 12, 15, 18, 21 o 24 palabras de tu frase semilla</string>
+    <string name="import_seedphrase_invalid_word_count">Ingresaste %1$s palabras. La frase semilla debe tener 12, 15, 18, 21 o 24 palabras</string>
     <string name="import_seedphrase_invalid_phrase">Frase semilla no válida</string>
     <string name="import_seedphrase_already_imported">Esta frase semilla ya ha sido importada</string>
     <string name="import_seedphrase_duplicate_description">Importa otra frase semilla</string>

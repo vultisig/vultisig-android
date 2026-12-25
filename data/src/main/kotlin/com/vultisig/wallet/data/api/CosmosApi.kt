@@ -58,6 +58,9 @@ import timber.log.Timber
 interface CosmosApi {
     suspend fun getBalance(address: String): List<CosmosBalance>
 
+    /** Drops [address]'s cached [getBalance] response so the next read goes to the node. */
+    suspend fun invalidateBalance(address: String)
+
     suspend fun getAccountNumber(address: String): THORChainAccountValue
 
     suspend fun broadcastTransaction(tx: String): String?
@@ -69,6 +72,9 @@ interface CosmosApi {
      * closed on any error.
      */
     suspend fun simulate(txBytes: String): Long?
+
+    /** Node-configured minimum gas prices, in fee-denom base units per gas. */
+    suspend fun getMinimumGasPrice(): String?
 
     suspend fun getWasmTokenBalance(address: String, contractAddress: String): CosmosBalance
 
@@ -212,12 +218,17 @@ internal class CosmosApiImp(
     private val balanceCache: CosmosBalanceCache = CosmosBalanceCache(TimeSource.Monotonic),
 ) : CosmosApi {
     override suspend fun getBalance(address: String): List<CosmosBalance> =
-        balanceCache.getOrFetch("$rpcEndpoint|$address") {
+        balanceCache.getOrFetch(balanceCacheKey(address)) {
             httpClient
                 .get("$rpcEndpoint/cosmos/bank/v1beta1/balances/$address")
                 .bodyOrThrow<CosmosBalanceResponse>()
                 .balances ?: emptyList()
         }
+
+    override suspend fun invalidateBalance(address: String) =
+        balanceCache.invalidate(balanceCacheKey(address))
+
+    private fun balanceCacheKey(address: String) = "$rpcEndpoint|$address"
 
     override suspend fun getAccountNumber(address: String): THORChainAccountValue {
         val response = httpClient.get("$rpcEndpoint/cosmos/auth/v1beta1/accounts/$address") {}
@@ -274,6 +285,14 @@ internal class CosmosApiImp(
             null
         }
     }
+
+    override suspend fun getMinimumGasPrice(): String? =
+        httpClient
+            .get("$rpcEndpoint/cosmos/base/node/v1beta1/config")
+            .bodyOrThrow<JsonObject>()["minimum_gas_price"]
+            ?.jsonPrimitive
+            ?.takeIf { it.isString }
+            ?.content
 
     /**
      * Issues a CosmWasm smart query — a base64-encoded JSON [queryJson] against

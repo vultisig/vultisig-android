@@ -13,7 +13,9 @@ import com.vultisig.wallet.data.models.TokenValue
 import com.vultisig.wallet.data.repositories.AccountsRepository
 import com.vultisig.wallet.data.repositories.BlockChainSpecificAndUtxo
 import com.vultisig.wallet.data.repositories.BlockChainSpecificRepository
+import com.vultisig.wallet.data.usecases.ThorChainLpPreflightUseCase
 import com.vultisig.wallet.ui.models.deposit.DepositFormUiModel
+import com.vultisig.wallet.ui.models.deposit.toError
 import com.vultisig.wallet.ui.models.send.InvalidTransactionDataException
 import com.vultisig.wallet.ui.utils.UiText
 import java.math.BigInteger
@@ -28,6 +30,7 @@ internal class RemoveLiquidityStrategy(
     private val lpPoolIdProvider: () -> String?,
     private val stateProvider: () -> DepositFormUiModel,
     private val accountsRepository: AccountsRepository,
+    private val thorChainLpPreflight: ThorChainLpPreflightUseCase,
     private val blockChainSpecificRepository: BlockChainSpecificRepository,
     private val calculateGasFee: suspend (Chain, Coin, String) -> TokenValue,
     private val getFeesFiatValue:
@@ -50,6 +53,11 @@ internal class RemoveLiquidityStrategy(
                 ?: throw InvalidTransactionDataException(
                     UiText.StringResource(R.string.send_error_no_address)
                 )
+
+        // Maya reuses this strategy with its own pools, which thornode's halts do not govern.
+        if (chain == Chain.ThorChain) {
+            thorChainLpPreflight.checkWithdraw(poolId)?.let { block -> throw block.toError() }
+        }
 
         val address = accountsRepository.loadAddress(vaultId, chain).first()
         val selectedToken =

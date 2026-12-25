@@ -26,6 +26,8 @@ class CosmosStakingConfigTests {
         // (uluna/gas) ratio constant.
         assertEquals(400_000L, entry.gasLimit)
         assertEquals(10_000L, entry.feeAmount)
+        assertEquals(800_000L, entry.redelegateGasLimit)
+        assertEquals(20_000L, entry.redelegateFeeAmount)
         assertEquals(21, entry.unbondingDays)
     }
 
@@ -41,13 +43,15 @@ class CosmosStakingConfigTests {
         // = 16M total gas, still under columbus-5 per-block budget.
         assertEquals(2_000_000L, entry.gasLimit)
         assertEquals(133_333_334L, entry.feeAmount)
+        assertEquals(4_000_000L, entry.redelegateGasLimit)
+        assertEquals(133_333_334L, entry.redelegateFeeAmount)
         assertEquals(21, entry.unbondingDays)
     }
 
     @Test
     fun `QBTC entry matches pinned values`() {
         val entry = CosmosStakingConfig.entryFor(Chain.Qbtc)
-        assertEquals("qbtc", entry.chainId)
+        assertEquals("qbtc-1", entry.chainId)
         // `qbtc` is lowercase and NOT a micro-denom (8 decimals) — verified on the live
         // qbtc-testnet LCD `staking/params.bond_denom`.
         assertEquals("qbtc", entry.bondDenom)
@@ -60,6 +64,8 @@ class CosmosStakingConfigTests {
         assertEquals(800_000L, entry.gasLimit)
         assertTrue(entry.gasLimit > 400_832L, "gas must exceed the observed redelegate OoG burn")
         assertEquals(800L, entry.feeAmount)
+        assertEquals(800_000L, entry.redelegateGasLimit)
+        assertEquals(800L, entry.redelegateFeeAmount)
         // Live LCD `unbonding_time` = 1814400s = 21 days.
         assertEquals(21, entry.unbondingDays)
     }

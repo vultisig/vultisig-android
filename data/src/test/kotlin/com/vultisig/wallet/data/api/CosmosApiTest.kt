@@ -241,6 +241,45 @@ class CosmosApiTest {
         assertEquals(2, requests.get())
     }
 
+    @Test
+    fun `invalidateBalance makes the next getBalance hit the node`() = runTest {
+        val requests = AtomicInteger()
+        val api =
+            cosmosApi(
+                MockEngine {
+                    requests.incrementAndGet()
+                    respond(
+                        content = """{"balances":[{"denom":"uatom","amount":"100"}]}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders,
+                    )
+                }
+            )
+
+        api.getBalance("cosmos1abc")
+        api.invalidateBalance("cosmos1abc")
+        api.getBalance("cosmos1abc")
+
+        assertEquals(2, requests.get())
+    }
+
+    @Test
+    fun `getMinimumGasPrice reads the node config endpoint`() = runTest {
+        val api =
+            cosmosApi(
+                MockEngine { request ->
+                    assertEquals("/cosmos/base/node/v1beta1/config", request.url.encodedPath)
+                    respond(
+                        content = """{"minimum_gas_price":"0.0025qbtc"}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders,
+                    )
+                }
+            )
+
+        assertEquals("0.0025qbtc", api.getMinimumGasPrice())
+    }
+
     private fun cosmosApi(
         engine: MockEngine,
         balanceCache: CosmosBalanceCache = CosmosBalanceCache(TestTimeSource()),
