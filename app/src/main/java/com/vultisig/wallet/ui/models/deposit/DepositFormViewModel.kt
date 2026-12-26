@@ -21,12 +21,15 @@ import com.vultisig.wallet.data.models.ticker
 import com.vultisig.wallet.data.repositories.AppCurrencyRepository
 import com.vultisig.wallet.data.repositories.BalanceRepository
 import com.vultisig.wallet.data.repositories.BlockChainSpecificRepository
-import com.vultisig.wallet.data.repositories.ChainAccountAddressRepository
 import com.vultisig.wallet.data.repositories.DepositTransactionRepository
 import com.vultisig.wallet.data.repositories.RequestResultRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
 import com.vultisig.wallet.data.usecases.RequestAddressBookEntryUseCase
 import com.vultisig.wallet.data.usecases.RequestQrScanUseCase
+import com.vultisig.wallet.data.utils.safeLaunch
+import com.vultisig.wallet.ui.models.defi.MAYA_NATIVE_LP_POOLS
+import com.vultisig.wallet.ui.models.defi.canAddMayaLiquidity
+import com.vultisig.wallet.ui.models.defi.mayaLpPairedChain
 import com.vultisig.wallet.ui.models.defi.parseThorChainPool
 import com.vultisig.wallet.ui.models.deposit.load.CacaoMaturityLoader
 import com.vultisig.wallet.ui.models.deposit.load.DepositAmountHelper
@@ -36,9 +39,11 @@ import com.vultisig.wallet.ui.models.deposit.load.DepositOptionCoordinator
 import com.vultisig.wallet.ui.models.deposit.load.LiquidityDataLoader
 import com.vultisig.wallet.ui.models.deposit.load.NodeWhitelistChecker
 import com.vultisig.wallet.ui.models.deposit.load.SecuredAssetLoader
+import com.vultisig.wallet.ui.models.deposit.submit.AddLiquidityStrategy
 import com.vultisig.wallet.ui.models.deposit.submit.DepositStrategyContext
 import com.vultisig.wallet.ui.models.deposit.submit.DepositStrategyFactory
 import com.vultisig.wallet.ui.models.deposit.submit.DepositSubmitStrategies
+import com.vultisig.wallet.ui.models.deposit.submit.InboundMemoTransfer
 import com.vultisig.wallet.ui.models.mappers.TokenValueToStringWithUnitMapper
 import com.vultisig.wallet.ui.models.send.InvalidTransactionDataException
 import com.vultisig.wallet.ui.navigation.Destination
@@ -55,6 +60,7 @@ import javax.inject.Inject
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,6 +85,7 @@ internal enum class DepositOption {
     AddLiquidity,
     RemoveLiquidity,
     Vote,
+    AddMayaLiquidity,
 }
 
 /** What a `type=Deposit` link prefills on the Custom form; the user still reviews and signs. */
@@ -101,6 +108,12 @@ internal data class BondedUnitsCeiling(
 )
 
 @Immutable internal data class BondedRuneCeiling(val nodeAddress: String, val amount: BigInteger)
+
+/**
+ * What the asset side of a Maya LP add is about to name: the [pool] the chain's native coin joins
+ * and the vault's [cacaoAddress] the memo credits, null when the vault holds no MayaChain account.
+ */
+@Immutable internal data class MayaLpPairing(val pool: String, val cacaoAddress: String?)
 
 /**
  * How far the MayaChain bond-asset fetch behind the Bond / Unbond form has got.
@@ -170,6 +183,7 @@ internal data class DepositFormUiModel(
         availableSecuredAssets.firstOrNull() ?: TokenWithdrawSecureAsset.EMPTY,
     val bondableAssets: List<String> = emptyList(),
     val selectedBondAsset: String = "",
+    val mayaLpPairing: MayaLpPairing? = null,
     val availableLpUnits: String? = null,
     // Unbond's ceiling is node-scoped and so cannot share availableLpUnits, which Bond fills with
     // an address-wide surplus. It rides on the load state because it is only meaningful once that
@@ -261,7 +275,6 @@ constructor(
     appCurrencyRepository: AppCurrencyRepository,
     private val mapTokenValueToStringWithUnit: TokenValueToStringWithUnitMapper,
     private val requestResultRepository: RequestResultRepository,
-    private val chainAccountAddressRepository: ChainAccountAddressRepository,
     private val transactionRepository: DepositTransactionRepository,
     private val blockChainSpecificRepository: BlockChainSpecificRepository,
     private val balanceRepository: BalanceRepository,
@@ -353,6 +366,7 @@ constructor(
     private var depositTypeAction: String? = null
     private var bondAddress: String? = null
     private var lpPoolId: String? = null
+    private var addLpGasFeeJob: Job? = null
     private var isCustomPrefillApplied = false
     private var customPrefill: CustomDepositPrefill? = null
     private var isCustomPrefillTokenApplied = false
@@ -501,23 +515,9 @@ constructor(
             customPrefill = customPrefill,
             isPrefillTokenApplied = { isCustomPrefillTokenApplied },
             onPrefillTokenApplied = { isCustomPrefillTokenApplied = true },
-            loadGasFeeForDisplay = { vaultId, chain, address ->
-                gasFeeHelper.loadGasFeeForDisplay(
-                    scope = viewModelScope,
-                    vaultId = vaultId,
-                    chain = chain,
-                    address = address,
-                    onResult = { totalGas, estimatedFee, gasFee ->
-                        state.update {
-                            it.copy(
-                                totalGas = totalGas,
-                                estimatedFee = estimatedFee,
-                                gasFeeDecimal = gasFee,
-                            )
-                        }
-                    },
-                )
-            },
+            loadMayaLpPairing = ::loadMayaLpPairing,
+            canAddMayaLiquidity = { vaultRepository.get(vaultId)?.canAddMayaLiquidity() ?: true },
+            loadGasFeeForDisplay = ::loadAddLpGasFee,
         )
 
         // Filled once, so a re-entered screen never undoes what the user has since edited.
@@ -751,6 +751,58 @@ constructor(
     }
 
     /**
+     * Fills the Add LP form's fee row and the fee its Max and balance check reserve. The asset half
+     * of a THORChain add is priced as the inbound memo transfer it builds; anything else, or an
+     * asset half that cannot be priced yet, as a deposit from the chain's native coin.
+     */
+    private fun loadAddLpGasFee(vaultId: String, chain: Chain, address: Address) {
+        addLpGasFeeJob?.cancel()
+        addLpGasFeeJob =
+            viewModelScope.safeLaunch(onError = { Timber.e(it, "Failed to load Add LP fee") }) {
+                val assetSide = estimateAddLpAssetSideFee(address)
+                if (assetSide != null) {
+                    state.update {
+                        it.copy(
+                            totalGas =
+                                UiText.DynamicString(assetSide.estimatedGasFee.formattedTokenValue),
+                            estimatedFee =
+                                UiText.DynamicString(assetSide.estimatedGasFee.formattedFiatValue),
+                            gasFeeDecimal = assetSide.gasFee.decimal,
+                        )
+                    }
+                    return@safeLaunch
+                }
+                gasFeeHelper.loadGasFeeForDisplay(
+                    scope = this,
+                    vaultId = vaultId,
+                    chain = chain,
+                    address = address,
+                    onResult = { totalGas, estimatedFee, gasFee ->
+                        state.update {
+                            it.copy(
+                                totalGas = totalGas,
+                                estimatedFee = estimatedFee,
+                                gasFeeDecimal = gasFee,
+                            )
+                        }
+                    },
+                )
+            }
+    }
+
+    private suspend fun estimateAddLpAssetSideFee(address: Address): InboundMemoTransfer? {
+        val strategy = depositStrategies[DepositOption.AddLiquidity] as? AddLiquidityStrategy
+        return try {
+            strategy?.estimateAssetSideFee(address)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to price the LP asset half for pool %s", lpPoolId)
+            null
+        }
+    }
+
+    /**
      * The vault's address on the *other* half of [poolId], as seen from the half being deposited
      * from [chain]. A RUNE-side add names the asset address; the asset-side add that completes a
      * pending half-deposit names the RUNE address. Either way THORChain needs both to match the two
@@ -758,27 +810,55 @@ constructor(
      *
      * Returns `null` for a RUNE-only pool, which has no paired side, and for a [chain] belonging to
      * neither half — callers treat that as "cannot build this memo".
+     *
+     * A CACAO-side MayaChain add pairs only where [mayaLpPairedChain] says the app can deposit the
+     * other half; every other Maya pool stays single-sided and gets `null`. So does a vault holding
+     * no coin on the other chain — see [pairedLpAddress].
      */
     private suspend fun resolvePairedAddress(
         chain: Chain,
         vaultId: String,
         poolId: String,
     ): String? {
-        val assetChain =
-            parseThorChainPool(poolId).chain?.takeIf { it != Chain.ThorChain } ?: return null
         val pairedChain =
-            when (chain) {
-                Chain.ThorChain -> assetChain
-                assetChain -> Chain.ThorChain
-                else -> return null
+            if (chain == Chain.MayaChain) {
+                mayaLpPairedChain(chain, poolId) ?: return null
+            } else {
+                val assetChain =
+                    parseThorChainPool(poolId).chain?.takeIf { it != Chain.ThorChain }
+                        ?: return null
+                when (chain) {
+                    Chain.ThorChain -> assetChain
+                    assetChain -> Chain.ThorChain
+                    else -> return null
+                }
             }
         return try {
-            val vault = vaultRepository.get(vaultId) ?: return null
-            chainAccountAddressRepository.getAddress(chain = pairedChain, vault = vault).first
+            vaultRepository.get(vaultId)?.pairedLpAddress(pairedChain)
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             Timber.e(e, "Failed to resolve paired address for $poolId")
             null
+        }
+    }
+
+    /**
+     * Fills [DepositFormUiModel.mayaLpPairing] for the Add Maya LP form: the pool this chain's
+     * native coin joins and the vault's CACAO address the memo will name. The strategy re-reads both
+     * when building, so this only drives what the form shows.
+     */
+    private fun loadMayaLpPairing() {
+        val pool = chain?.let(MAYA_NATIVE_LP_POOLS::get) ?: return
+        val vaultId = vaultId ?: return
+        viewModelScope.safeLaunch(onError = { Timber.e(it, "Failed to load Maya LP pairing") }) {
+            val cacaoAddress =
+                vaultRepository
+                    .get(vaultId)
+                    ?.coins
+                    ?.firstOrNull { it.chain == Chain.MayaChain && it.isNativeToken }
+                    ?.address
+                    ?.takeIf { it.isNotBlank() }
+            state.update { it.copy(mayaLpPairing = MayaLpPairing(pool, cacaoAddress)) }
         }
     }
 
