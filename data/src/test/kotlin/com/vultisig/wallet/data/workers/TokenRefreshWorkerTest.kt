@@ -135,13 +135,11 @@ internal class TokenRefreshWorkerTest {
             every { vaultRepository.getEnabledTokens(vault.id) } returns flowOf(listOf(stale))
             coEvery { tokenRepository.getRefreshTokens(Chain.ThorChain, vault) } returns
                 listOf(corrected)
-            coEvery { vaultRepository.replaceTokenInVault(any(), any(), any()) } returns Unit
+            coEvery { vaultRepository.saveRefreshedToken(any(), any(), any()) } returns Unit
 
             buildWorker().doWork()
 
-            coVerify(exactly = 1) {
-                vaultRepository.replaceTokenInVault(vault.id, stale, corrected)
-            }
+            coVerify(exactly = 1) { vaultRepository.saveRefreshedToken(vault.id, corrected, stale) }
         }
 
     @Test
@@ -166,13 +164,11 @@ internal class TokenRefreshWorkerTest {
             every { vaultRepository.getEnabledTokens(vault.id) } returns flowOf(listOf(stale))
             coEvery { tokenRepository.getRefreshTokens(Chain.ThorChain, vault) } returns
                 listOf(corrected)
-            coEvery { vaultRepository.replaceTokenInVault(any(), any(), any()) } returns Unit
+            coEvery { vaultRepository.saveRefreshedToken(any(), any(), any()) } returns Unit
 
             buildWorker().doWork()
 
-            coVerify(exactly = 1) {
-                vaultRepository.replaceTokenInVault(vault.id, stale, corrected)
-            }
+            coVerify(exactly = 1) { vaultRepository.saveRefreshedToken(vault.id, corrected, stale) }
         }
 
     @Test
@@ -201,7 +197,7 @@ internal class TokenRefreshWorkerTest {
 
             buildWorker().doWork()
 
-            coVerify(exactly = 0) { vaultRepository.replaceTokenInVault(any(), any(), any()) }
+            coVerify(exactly = 0) { vaultRepository.saveRefreshedToken(any(), any(), any()) }
             coVerify(exactly = 0) { vaultRepository.deleteTokenFromVault(any(), any()) }
             coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
         }
@@ -220,8 +216,25 @@ internal class TokenRefreshWorkerTest {
 
         buildWorker().doWork()
 
-        coVerify(exactly = 0) { vaultRepository.replaceTokenInVault(any(), any(), any()) }
+        coVerify(exactly = 0) { vaultRepository.saveRefreshedToken(any(), any(), any()) }
         coVerify(exactly = 0) { vaultRepository.deleteTokenFromVault(any(), any()) }
+        coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
+    }
+
+    @Test
+    fun `doWork routes a newly discovered token through the guarded refresh write`() = runTest {
+        val vault = vault(id = "vault-new", coins = listOf(coin(Chain.Ton)))
+        val discovered = coin(Chain.Ton).copy(ticker = "JETTON", contractAddress = "EQ_jetton")
+
+        coEvery { vaultRepository.getAll() } returns listOf(vault)
+        coEvery { vaultRepository.getDisabledCoinIds(vault.id) } returns emptyList()
+        every { vaultRepository.getEnabledTokens(vault.id) } returns flowOf(vault.coins)
+        coEvery { tokenRepository.getRefreshTokens(Chain.Ton, vault) } returns listOf(discovered)
+        coEvery { vaultRepository.saveRefreshedToken(vault.id, discovered, null) } returns Unit
+
+        assertEquals(ListenableWorker.Result.success(), buildWorker().doWork())
+
+        coVerify(exactly = 1) { vaultRepository.saveRefreshedToken(vault.id, discovered, null) }
         coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
     }
 

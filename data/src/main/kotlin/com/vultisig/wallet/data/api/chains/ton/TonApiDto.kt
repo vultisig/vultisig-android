@@ -47,12 +47,6 @@ internal data class TonSpecificTransactionInfoResponseAccountStateJson(
 data class JettonWalletsJson(
     @SerialName("jetton_wallets") val jettonWallets: List<JettonWalletJson> = emptyList(),
     @SerialName("address_book") val addressBook: Map<String, AddressEntryJson> = emptyMap(),
-    /**
-     * toncenter's resolved token info, keyed by raw address. It holds an entry for each listed
-     * jetton wallet (no symbol or decimals) and one for each wallet's master, which carries the
-     * jetton's symbol, decimals and image. Look a jetton up by its master's address.
-     */
-    @SerialName("metadata") val metadata: Map<String, JettonMetadataJson> = emptyMap(),
 ) {
     /**
      * Find the jetton wallet whose master matches [master]. Matching compares both the raw `jetton`
@@ -126,26 +120,43 @@ data class JettonWalletJson(
     @SerialName("address") val address: String,
     @SerialName("jetton") val jetton: String,
     @SerialName("balance") val balance: String,
-    /** The account that owns this jetton wallet, in raw `0:HEX` form. */
     @SerialName("owner") val owner: String? = null,
 )
 
-/**
- * One entry of Tonkeeper's `ton-assets` jetton registry (`jettons.json`), the verified list iOS and
- * the SDK gate jetton discovery on. Every field is optional, and `decimals` takes any JSON value, so a
- * missing field or an odd `decimals` can't fail the whole list. Its `coingecko` field is deliberately
- * not read: it holds web URLs, not CoinGecko ids.
- */
 @Serializable
-data class TonRegistryJettonJson(
-    /** The jetton master, in lower-case raw `0:hex` form. */
-    @SerialName("address") val address: String? = null,
-    @SerialName("symbol") val symbol: String? = null,
-    @SerialName("name") val name: String? = null,
-    /** A number when present; missing for most entries. Read through [decimalsText]. */
-    @SerialName("decimals") val decimals: JsonElement? = null,
-    @SerialName("image") val image: String? = null,
+internal data class TonApiJettonBalancesJson(val balances: List<TonApiJettonBalanceJson>)
+
+@Serializable
+data class TonApiJettonBalanceJson(
+    val balance: String,
+    val jetton: TonApiJettonPreviewJson,
+    @SerialName("wallet_address") val walletAddress: TonApiAccountAddressJson,
 )
+
+@Serializable data class TonApiAccountAddressJson(val address: String)
+
+@Serializable
+data class TonApiJettonPreviewJson(
+    val address: String,
+    val symbol: String? = null,
+    val name: String? = null,
+    val image: String? = null,
+    val verification: String? = null,
+    val decimals: JsonElement? = null,
+    @SerialName("scaled_ui") val scaledUi: JsonElement? = null,
+) {
+    internal val ticker: String?
+        get() = symbol?.trim()?.takeIf { it.isNotEmpty() }
+
+    internal val rawUnitDecimals: Int?
+        get() = decimals.decimalsText()?.toIntOrNull()?.takeIf { it in 0..255 }
+
+    internal val usesScaledUi: Boolean
+        get() = scaledUi != null && scaledUi != JsonNull
+
+    internal val isWhitelisted: Boolean
+        get() = verification == "whitelist"
+}
 
 @Serializable data class AddressEntryJson(@SerialName("user_friendly") val userFriendly: String)
 

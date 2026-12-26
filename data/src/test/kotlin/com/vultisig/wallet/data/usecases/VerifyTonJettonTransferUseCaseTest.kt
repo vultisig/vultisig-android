@@ -4,6 +4,9 @@ import com.vultisig.wallet.data.api.chains.ton.AddressEntryJson
 import com.vultisig.wallet.data.api.chains.ton.JettonWalletJson
 import com.vultisig.wallet.data.api.chains.ton.JettonWalletsJson
 import com.vultisig.wallet.data.api.chains.ton.TonApi
+import com.vultisig.wallet.data.api.chains.ton.TonApiAccountAddressJson
+import com.vultisig.wallet.data.api.chains.ton.TonApiJettonBalanceJson
+import com.vultisig.wallet.data.api.chains.ton.TonApiJettonPreviewJson
 import com.vultisig.wallet.data.api.chains.ton.TonJettonMetadata
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
@@ -18,6 +21,8 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import java.math.BigInteger
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -37,6 +42,7 @@ class VerifyTonJettonTransferUseCaseTest {
 
     @BeforeEach
     fun setUp() {
+        coEvery { tonApi.getAccountJetton(any(), any()) } returns null
         coEvery { chainAccountAddressRepository.getAddress(any<Chain>(), any()) } returns
             (VAULT_ADDRESS to VAULT_PUBLIC_KEY)
         coEvery { tonApi.getJettonWallet(VAULT_ADDRESS, any()) } answers
@@ -145,6 +151,67 @@ class VerifyTonJettonTransferUseCaseTest {
 
         assertEquals(Reason.Unverifiable, error.reason)
     }
+
+    @Test
+    fun `TonAPI's verified ticker passes for the same wallet and master`() = runTest {
+        val holding = tonApiHolding()
+        coEvery { tonApi.getJettonMetadata(FOO_MASTER) } returns metadata("FOO", 6)
+        coEvery { tonApi.getAccountJetton(VAULT_ADDRESS, FOO_MASTER) } returns holding
+        val coin = Coins.Ton.USDT.copy(ticker = "FOOTOKEN", contractAddress = FOO_MASTER)
+
+        assertDoesNotThrow { useCase(payload(coin), emptyVault()) }
+    }
+
+    @Test
+    fun `TonAPI alias must match the verified wallet, master, decimals and scale`() = runTest {
+        val holding = tonApiHolding()
+        val coin = Coins.Ton.USDT.copy(ticker = "FOOTOKEN", contractAddress = FOO_MASTER)
+        coEvery { tonApi.getJettonMetadata(FOO_MASTER) } returns metadata("FOO", 6)
+        val invalidHoldings =
+            listOf(
+                holding.copy(walletAddress = TonApiAccountAddressJson(OTHER_JETTON_WALLET)),
+                holding.copy(jetton = holding.jetton.copy(address = "EQ_other_master")),
+                holding.copy(jetton = holding.jetton.copy(verification = "none")),
+                holding.copy(jetton = holding.jetton.copy(decimals = JsonPrimitive(9))),
+                holding.copy(jetton = holding.jetton.copy(scaledUi = JsonObject(emptyMap()))),
+            )
+
+        invalidHoldings.forEach {
+            coEvery { tonApi.getAccountJetton(VAULT_ADDRESS, FOO_MASTER) } returns it
+
+            val error =
+                assertThrows<TonJettonTransferRefusedException> {
+                    useCase(payload(coin), emptyVault())
+                }
+
+            assertEquals(Reason.TokenMismatch, error.reason)
+        }
+    }
+
+    @Test
+    fun `a TonAPI ticker cannot override mismatched decimals from the master metadata`() = runTest {
+        val coin = Coins.Ton.USDT.copy(ticker = "FOOTOKEN", contractAddress = FOO_MASTER)
+        coEvery { tonApi.getJettonMetadata(FOO_MASTER) } returns metadata("FOO", 9)
+
+        val error =
+            assertThrows<TonJettonTransferRefusedException> { useCase(payload(coin), emptyVault()) }
+
+        assertEquals(Reason.TokenMismatch, error.reason)
+        coVerify(exactly = 0) { tonApi.getAccountJetton(any(), any()) }
+    }
+
+    private fun tonApiHolding() =
+        TonApiJettonBalanceJson(
+            balance = "1",
+            walletAddress = TonApiAccountAddressJson(RAW_JETTON_WALLET),
+            jetton =
+                TonApiJettonPreviewJson(
+                    address = FOO_MASTER,
+                    symbol = "Footoken",
+                    verification = "whitelist",
+                    decimals = JsonPrimitive(6),
+                ),
+        )
 
     @Test
     fun `a jetton wallet that is not the vault's is still refused`() = runTest {
