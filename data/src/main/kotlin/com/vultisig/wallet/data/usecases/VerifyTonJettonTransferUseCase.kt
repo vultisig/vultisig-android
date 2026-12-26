@@ -42,8 +42,9 @@ class TonJettonTransferRefusedException(val reason: Reason, message: String) :
  * curated entry's, or the symbol the master's metadata reports. Platforms don't agree on the name —
  * the USDT master reports `USD₮` and the stTON master `stGRAM`, while initiators send the curated
  * `USDT` and `stTON` — so any of them is accepted, but each is tied to the very master whose jetton
- * wallet the transfer uses, so a spoofed name is still refused. Decimals come from the vault coin,
- * else the curated entry, else the metadata.
+ * wallet the transfer uses. TonAPI's whitelist ticker can also identify that same wallet and master
+ * when its raw-unit decimals agree. Decimals come from the vault coin, the curated entry, or the
+ * master's metadata when available.
  *
  * Throws [TonJettonTransferRefusedException] on a refusal, and lets a failed lookup propagate: a
  * transfer that cannot be checked is not signed.
@@ -109,17 +110,30 @@ internal constructor(
         if (knownDecimals != null && knownDecimals != coin.decimal) refuseTokenDetails()
         if (knownCoins.any { it.ticker.equals(coin.ticker, ignoreCase = true) }) return
 
-        // Nothing on this device names the master the way the payload does, so only the master's
-        // own metadata can tie the shown ticker to it.
-        val metadata =
-            tonApi.getJettonMetadata(coin.contractAddress)
-                ?: refuse(Reason.Unverifiable, "The jetton's metadata couldn't be read")
+        val metadata = tonApi.getJettonMetadata(coin.contractAddress)
+        val expectedDecimals = knownDecimals ?: metadata?.decimals
+        if (expectedDecimals != null && expectedDecimals != coin.decimal) refuseTokenDetails()
+        if (metadata?.ticker.equals(coin.ticker, ignoreCase = true)) return
+
+        // Discovery can use a different verified ticker for this master. Check TonAPI's listing
+        // for the exact wallet already verified above before accepting that alias.
+        val holding = tonApi.getAccountJetton(vaultAddress, coin.contractAddress)
         if (
-            (knownDecimals ?: metadata.decimals) != coin.decimal ||
-                !metadata.ticker.equals(coin.ticker, ignoreCase = true)
+            holding != null &&
+                sameTonAddress(holding.walletAddress.address, vaultJettonWallet) &&
+                sameTonAddress(holding.jetton.address, coin.contractAddress) &&
+                holding.jetton.isWhitelisted &&
+                !holding.jetton.usesScaledUi &&
+                holding.jetton.rawUnitDecimals == coin.decimal &&
+                holding.jetton.ticker.equals(coin.ticker, ignoreCase = true)
         ) {
-            refuseTokenDetails()
+            return
         }
+
+        if (metadata == null && holding == null) {
+            refuse(Reason.Unverifiable, "The jetton's metadata couldn't be read")
+        }
+        refuseTokenDetails()
     }
 
     private fun Coin.isJettonOf(master: String): Boolean =
