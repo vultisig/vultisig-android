@@ -149,7 +149,7 @@ constructor(
         val defaultApiUrl = CustomRpcDefaultEndpoint.cosmosUrl(chain)
 
         // App-wide custom RPC override (#4787): only honor overrides for chains in the supported
-        // set so an excluded chain (e.g. Qbtc, a Vultisig proxy with no real-node equivalent)
+        // set so an excluded chain (e.g. Qbtc, served only from its own qbtc.net hosts)
         // always resolves to its default. Unset chains keep their default endpoint.
         val apiUrl =
             if (CustomRpcSupportedChains.isSupported(chain)) {

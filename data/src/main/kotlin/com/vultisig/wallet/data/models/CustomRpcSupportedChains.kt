@@ -9,7 +9,7 @@ package com.vultisig.wallet.data.models
  *
  * v1 scope is intentionally limited to EVM and Cosmos, the two chain groups whose networking is
  * funneled through a single factory chokepoint with a raw-node RPC URL. UTXO chains (proxy-only, no
- * coherent node insertion point) and `Qbtc` (a Vultisig proxy with no real-node equivalent) are
+ * coherent node insertion point) and `Qbtc` (served only from its own `qbtc.net` hosts) are
  * excluded, mirroring the iOS rationale. Single-instance chains (Solana, THORChain, Tron, …) are a
  * planned follow-up.
  */
@@ -34,7 +34,7 @@ object CustomRpcSupportedChains {
 
     /**
      * Cosmos chains resolved through [com.vultisig.wallet.data.api.CosmosApiFactory]. `Qbtc` is
-     * deliberately excluded — it points at a Vultisig proxy, not a real node.
+     * deliberately excluded — it is served only from its own `qbtc.net` hosts.
      */
     val cosmos: List<Chain> =
         listOf(

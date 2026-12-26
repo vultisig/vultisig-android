@@ -8,9 +8,9 @@ object QbtcNetworkConfig {
     /** Cosmos chain id, signed into every QBTC transaction and hashed into the claim message. */
     const val CHAIN_ID = "qbtc-1"
 
-    /** QBTC REST (LCD) base URL, behind the Vultisig proxy. */
-    const val REST_URL = "https://api.vultisig.com/qbtc-rpc"
+    /** QBTC REST (LCD) base URL. Callers append the path, so it has no trailing slash. */
+    const val REST_URL = "https://api.qbtc.net"
 
-    /** QBTC claim proof service base URL, behind the Vultisig proxy. */
-    const val PROOF_SERVICE_URL = "https://api.vultisig.com/qbtc-proof"
+    /** QBTC claim proof service base URL. Callers append the path, so it has no trailing slash. */
+    const val PROOF_SERVICE_URL = "https://proof-service.qbtc.net"
 }
