@@ -9,7 +9,7 @@ class QbtcNetworkConfigTest {
 
     @Test
     fun `QBTC uses its dedicated hosts`() {
-        assertEquals("https://api.qbtc.net", QbtcNetworkConfig.REST_URL)
+        assertEquals("https://rest.qbtc.net", QbtcNetworkConfig.REST_URL)
         assertEquals("https://proof-service.qbtc.net", QbtcNetworkConfig.PROOF_SERVICE_URL)
     }
 
