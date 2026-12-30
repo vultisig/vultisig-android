@@ -13,6 +13,7 @@ import com.vultisig.wallet.data.models.TssKeyType
 import com.vultisig.wallet.data.models.TssKeysignType
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.hasPreGeneratedKey
+import com.vultisig.wallet.data.models.isMldsa65PublicKey
 import com.vultisig.wallet.data.repositories.ChainAccountAddressRepository
 import com.vultisig.wallet.data.repositories.DefaultDeFiChainsRepository
 import com.vultisig.wallet.data.repositories.RequestResultRepository
@@ -202,7 +203,7 @@ constructor(
                         .filter { token -> !isKeyImport || vault.hasPreGeneratedKey(token.chain) }
                         .filter { token ->
                             token.chain.TssKeysignType != TssKeyType.MLDSA ||
-                                vault.pubKeyMLDSA.isNotBlank()
+                                isMldsa65PublicKey(vault.pubKeyMLDSA)
                         }
                         .filter {
                             query.isBlank() ||
