@@ -3,6 +3,8 @@ package com.vultisig.wallet.data.usecases
 import com.vultisig.wallet.data.api.chains.ton.TonApi
 import com.vultisig.wallet.data.api.chains.ton.tonUserFriendlyAddress
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.models.Coin
+import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
 import com.vultisig.wallet.data.models.payload.KeysignPayload
@@ -33,18 +35,35 @@ class TonJettonTransferRefusedException(val reason: Reason, message: String) :
  * payload coin's ticker and decimals, and none of those are tied to each other: a payload can show
  * "1 FOO" (9 decimals) while naming the vault's USDT jetton wallet, which moves 1,000 USDT. So the
  * payload's sender must be this vault's TON account, the jetton wallet must be that account's
- * wallet for the coin's jetton master, and the coin's ticker and decimals must be the vault's own
- * for that master — or, for a jetton the vault does not list, the ones the master itself reports.
+ * wallet for the coin's jetton master, and the coin's ticker and decimals must belong to that
+ * master.
+ *
+ * A ticker belongs to the master when it is a name this device ties to it: the vault coin's, the
+ * curated entry's, or the symbol the master's metadata reports. Platforms don't agree on the name —
+ * the USDT master reports `USD₮` and the stTON master `stGRAM`, while initiators send the curated
+ * `USDT` and `stTON` — so any of them is accepted, but each is tied to the very master whose jetton
+ * wallet the transfer uses, so a spoofed name is still refused. Decimals come from the vault coin,
+ * else the curated entry, else the metadata.
  *
  * Throws [TonJettonTransferRefusedException] on a refusal, and lets a failed lookup propagate: a
  * transfer that cannot be checked is not signed.
  */
 class VerifyTonJettonTransferUseCase
-@Inject
-constructor(
+internal constructor(
     private val tonApi: TonApi,
     private val chainAccountAddressRepository: ChainAccountAddressRepository,
+    /**
+     * The user-friendly bounceable spelling of a TON address, or null for one that will not
+     * convert. A parameter because WalletCore's converter is a native call with no host-JVM binary.
+     */
+    private val toUserFriendly: (String) -> String?,
 ) {
+
+    @Inject
+    constructor(
+        tonApi: TonApi,
+        chainAccountAddressRepository: ChainAccountAddressRepository,
+    ) : this(tonApi, chainAccountAddressRepository, ::tonUserFriendlyAddress)
 
     suspend operator fun invoke(payload: KeysignPayload, vault: Vault) {
         val coin = payload.coin
@@ -69,7 +88,7 @@ constructor(
         val vaultJettonWallet =
             tonApi
                 .getJettonWallet(vaultAddress, coin.contractAddress)
-                .getJettonsAddress(coin.contractAddress, ::tonUserFriendlyAddress)
+                .getJettonsAddress(coin.contractAddress, toUserFriendly)
                 ?: refuse(
                     Reason.Unverifiable,
                     "No ${coin.ticker} jetton wallet found for this vault",
@@ -81,32 +100,40 @@ constructor(
             )
         }
 
-        val vaultCoin =
-            vault.coins.firstOrNull {
-                it.chain == Chain.Ton &&
-                    !it.isNativeToken &&
-                    sameTonAddress(it.contractAddress, coin.contractAddress)
-            }
-        val (expectedTicker, expectedDecimals) =
-            if (vaultCoin != null) {
-                vaultCoin.ticker to vaultCoin.decimal
-            } else {
-                val metadata =
-                    tonApi.getJettonMetadata(coin.contractAddress)
-                        ?: refuse(Reason.Unverifiable, "The jetton's metadata couldn't be read")
-                metadata.ticker to metadata.decimals
-            }
-        if (expectedDecimals != coin.decimal || !expectedTicker.equals(coin.ticker, true)) {
-            refuse(Reason.TokenMismatch, "The transfer's token details don't match its jetton")
+        val knownCoins =
+            listOfNotNull(
+                vault.coins.firstOrNull { it.isJettonOf(coin.contractAddress) },
+                Coins.coins[Chain.Ton].orEmpty().firstOrNull { it.isJettonOf(coin.contractAddress) },
+            )
+        val knownDecimals = knownCoins.firstOrNull()?.decimal
+        if (knownDecimals != null && knownDecimals != coin.decimal) refuseTokenDetails()
+        if (knownCoins.any { it.ticker.equals(coin.ticker, ignoreCase = true) }) return
+
+        // Nothing on this device names the master the way the payload does, so only the master's
+        // own metadata can tie the shown ticker to it.
+        val metadata =
+            tonApi.getJettonMetadata(coin.contractAddress)
+                ?: refuse(Reason.Unverifiable, "The jetton's metadata couldn't be read")
+        if (
+            (knownDecimals ?: metadata.decimals) != coin.decimal ||
+                !metadata.ticker.equals(coin.ticker, ignoreCase = true)
+        ) {
+            refuseTokenDetails()
         }
     }
+
+    private fun Coin.isJettonOf(master: String): Boolean =
+        chain == Chain.Ton && !isNativeToken && sameTonAddress(contractAddress, master)
+
+    private fun refuseTokenDetails(): Nothing =
+        refuse(Reason.TokenMismatch, "The transfer's token details don't match its jetton")
 
     private fun refuse(reason: Reason, message: String): Nothing =
         throw TonJettonTransferRefusedException(reason, message)
 
     private fun sameTonAddress(a: String?, b: String?): Boolean {
-        val left = a?.let(::tonUserFriendlyAddress) ?: return false
-        val right = b?.let(::tonUserFriendlyAddress) ?: return false
+        val left = a?.let(toUserFriendly) ?: return false
+        val right = b?.let(toUserFriendly) ?: return false
         return left == right
     }
 }

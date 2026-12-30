@@ -348,6 +348,43 @@ class CosmosStakingSignDataResolverTests {
     }
 
     @Test
+    fun `redelegate signs the dedicated redelegate gas + fee`() {
+        val payload =
+            CosmosStakingPayload.Redelegate(
+                validatorSrcAddress = FX.VALIDATOR_A,
+                validatorDstAddress = FX.VALIDATOR_B,
+                amount = "100000",
+            )
+        listOf(
+                Triple(Chain.Terra, 800_000L, 20_000L),
+                Triple(Chain.TerraClassic, 4_000_000L, 133_333_334L),
+            )
+            .forEach { (chain, gas, fee) ->
+                val result =
+                    CosmosStakingSignDataResolver.resolve(
+                        payload = payload,
+                        chain = chain,
+                        delegatorAddress = FX.DELEGATOR,
+                        hexPublicKey = FX.PUBKEY_HEX,
+                        chainSpecific = FX.COSMOS_SPECIFIC,
+                    )
+                val expectedAuth =
+                    CosmosStakingHelper.buildAuthInfo(
+                        pubKey = ByteArray(33) { 0x02 },
+                        sequence = FX.SEQUENCE,
+                        gasLimit = gas,
+                        feeDenom = "uluna",
+                        feeAmount = fee,
+                    )
+                assertContentEquals(
+                    expectedAuth,
+                    Base64.getDecoder().decode(result.authInfoBytes),
+                    chain.raw,
+                )
+            }
+    }
+
+    @Test
     fun `batched claim scales gas + fee linearly with validator count`() {
         val payload =
             CosmosStakingPayload.WithdrawRewards(

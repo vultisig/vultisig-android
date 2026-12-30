@@ -17,6 +17,7 @@ import com.vultisig.wallet.data.models.TssKeyType
 import com.vultisig.wallet.data.models.TssKeysignType
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.coinType
+import com.vultisig.wallet.data.models.isMldsa65PublicKey
 import com.vultisig.wallet.data.utils.compatibleDerivationPath
 import com.vultisig.wallet.data.utils.compatibleType
 import javax.inject.Inject
@@ -124,7 +125,11 @@ constructor(private val solanaApi: SolanaApi) : ChainAccountAddressRepository {
         when (chain.TssKeysignType) {
             TssKeyType.MLDSA -> {
                 val mldsaPubKey = vault.pubKeyMLDSA
-                require(mldsaPubKey.isNotBlank()) { "MLDSA public key is required for QBTC" }
+                // QBTC accepts only ML-DSA-65 account keys. An ML-DSA-44 key would give an
+                // address that nothing can sign for.
+                require(isMldsa65PublicKey(mldsaPubKey)) {
+                    "Vault has no ML-DSA-65 public key (required for QBTC address derivation)"
+                }
                 val address = QbtcHelper.deriveAddress(mldsaPubKey)
                 return Pair(address, mldsaPubKey)
             }

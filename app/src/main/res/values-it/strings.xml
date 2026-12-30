@@ -1527,13 +1527,15 @@
     <string name="transaction_history_detail_network">Rete</string>
     <string name="transaction_history_detail_provider">Fornitore</string>
     <string name="view_on_explorer">Visualizza su Explorer</string>
+    <string name="transaction_history_copy_link">Copia link</string>
+    <string name="transaction_history_link_copied">Link copiato</string>
 
     <!-- Key Import / Seed Phrase Import -->
     <string name="import_seedphrase_title">Inserisci la tua frase seed</string>
     <string name="import_seedphrase_subtitle">Lascia uno spazio tra ogni parola. Sono supportate frasi seed di %1$s.</string>
-    <string name="import_seedphrase_subtitle_highlight">12 o 24 parole</string>
-    <string name="import_seedphrase_hint">Inserisci le 12 o 24 parole della tua frase seed</string>
-    <string name="import_seedphrase_invalid_word_count">Hai inserito %1$s parole. La frase seed deve essere di 12 o 24 parole</string>
+    <string name="import_seedphrase_subtitle_highlight">12, 15, 18, 21 o 24 parole</string>
+    <string name="import_seedphrase_hint">Inserisci le 12, 15, 18, 21 o 24 parole della tua frase seed</string>
+    <string name="import_seedphrase_invalid_word_count">Hai inserito %1$s parole. La frase seed deve essere di 12, 15, 18, 21 o 24 parole</string>
     <string name="import_seedphrase_invalid_phrase">Frase seed non valida</string>
     <string name="import_seedphrase_already_imported">Questa frase seed è già stata importata</string>
     <string name="import_seedphrase_duplicate_description">Importa una frase seed diversa</string>
@@ -1924,4 +1926,10 @@
     <string name="market_widget_configure_results">Risultati</string>
     <string name="market_widget_configure_no_results">Nessuna criptovaluta trovata</string>
     <string name="market_widget_configure_search_failed">Ricerca non riuscita. Controlla la connessione e riprova.</string>
+    <string name="rewards_payout">Pagamento ricompense</string>
+    <string name="rewards_payout_description">Ricevi parte delle ricompense del bond come pagamento in RUNE.</string>
+    <string name="payout_asset">Asset di pagamento</string>
+    <string name="payout_percentage">Percentuale di pagamento</string>
+    <string name="rewards_payout_caption">Il %1$d%% delle tue ricompense del bond viene pagato. Il resto viene aggiunto al tuo importo in bond.</string>
+    <string name="rewards_payout_caption_none">Tutte le ricompense del bond vengono aggiunte al tuo importo in bond.</string>
 </resources>

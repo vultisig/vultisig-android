@@ -36,7 +36,6 @@ import com.vultisig.wallet.data.models.Chain.Avalanche
 import com.vultisig.wallet.data.models.Chain.Base
 import com.vultisig.wallet.data.models.Chain.Bitcoin
 import com.vultisig.wallet.data.models.Chain.BitcoinCash
-import com.vultisig.wallet.data.models.Chain.Blast
 import com.vultisig.wallet.data.models.Chain.BscChain
 import com.vultisig.wallet.data.models.Chain.CronosChain
 import com.vultisig.wallet.data.models.Chain.Dash
@@ -151,6 +150,13 @@ interface BalanceRepository {
 
     suspend fun invalidateBalance(address: String, coin: Coin)
 
+    /**
+     * Drops the in-memory bank-balance response cached for [address] on [chain], so the next
+     * [getTokenValue] reads the node. Leaves the stored token values in place: the screen keeps
+     * showing the last known amount until the fresh one arrives.
+     */
+    suspend fun invalidateBankBalance(chain: Chain, address: String)
+
     suspend fun invalidateDeFiBalance(address: String, chain: Chain, vaultId: String)
 }
 
@@ -213,6 +219,16 @@ constructor(
             ticker = coin.ticker,
             contractAddress = coin.contractAddress,
         )
+    }
+
+    override suspend fun invalidateBankBalance(chain: Chain, address: String) {
+        when {
+            chain == ThorChain || chain == MayaChain ->
+                bankBalanceCache.invalidate(bankCacheKey(chain, address))
+            // The other Cosmos chains cache inside their CosmosApi instead of here.
+            chain.standard == TokenStandard.COSMOS ->
+                cosmosApiFactory.createCosmosApi(chain).invalidateBalance(address)
+        }
     }
 
     override suspend fun invalidateDeFiBalance(address: String, chain: Chain, vaultId: String) {
@@ -560,7 +576,6 @@ constructor(
                             Polygon,
                             Optimism,
                             Mantle,
-                            Blast,
                             CronosChain,
                             ZkSync,
                             Sei,

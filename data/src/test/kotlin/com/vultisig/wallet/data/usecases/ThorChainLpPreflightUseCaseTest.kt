@@ -327,6 +327,49 @@ internal class ThorChainLpPreflightUseCaseTest {
         )
     }
 
+    @Test
+    fun `withdraw passes while the pool's chain takes LP actions`() = runTest {
+        assertNull(useCase.checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw is refused while the pool's chain has LP actions paused`() = runTest {
+        givenEthInbound(inbound("ETH", chainLpActionsPaused = true))
+
+        assertChainHalted("ETH", useCase.checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw is not blocked by a chain or trading halt without an LP pause`() = runTest {
+        givenEthInbound(
+            inbound("ETH", halted = true, globalTradingPaused = true, chainTradingPaused = true)
+        )
+
+        assertNull(useCase.checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw from a THORChain pool passes with no inbound entry`() = runTest {
+        coEvery { api.getTHORChainInboundAddresses() } returns
+            listOf(inbound("ETH", chainLpActionsPaused = true))
+
+        assertNull(useCase.checkWithdraw(POOL_TCY))
+    }
+
+    @Test
+    fun `withdraw passes when the inbound addresses cannot be read`() = runTest {
+        coEvery { api.getTHORChainInboundAddresses() } throws RuntimeException("thornode down")
+
+        assertNull(useCase.checkWithdraw(POOL_USDT))
+    }
+
+    @Test
+    fun `withdraw propagates CancellationException from the inbound read`() = runTest {
+        coEvery { api.getTHORChainInboundAddresses() } throws CancellationException("cancelled")
+
+        assertFailsWith<CancellationException> { useCase.checkWithdraw(POOL_USDT) }
+    }
+
     private fun givenEthInbound(eth: THORChainInboundAddress) {
         coEvery { api.getTHORChainInboundAddresses() } returns listOf(eth, inbound("SOL"))
     }

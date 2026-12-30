@@ -4,6 +4,8 @@ import com.vultisig.wallet.data.blockchain.cosmos.gov.CosmosGovVote
 import com.vultisig.wallet.data.blockchain.cosmos.gov.CosmosVoteOption
 import com.vultisig.wallet.data.blockchain.cosmos.staking.CosmosStakingHelper
 import com.vultisig.wallet.data.blockchain.ethereum.EthereumFeeService
+import com.vultisig.wallet.data.chains.helpers.ParsedSuiTransaction
+import com.vultisig.wallet.data.chains.helpers.SuiPtbParser
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.TokenValue
@@ -130,6 +132,21 @@ internal fun KeysignPayload.dappSuppliedNativeFee(
 
     return null
 }
+
+/**
+ * The signed Sui PTB, or null when its bytes do not decode — the review then falls back to the
+ * payload's display fields and fee estimate, as it did before the PTB was read.
+ */
+internal fun parseSuiPtbOrNull(unsignedTxMsg: String): ParsedSuiTransaction? =
+    try {
+        SuiPtbParser.parse(unsignedTxMsg)
+    } catch (e: IllegalArgumentException) {
+        Timber.w(e, "Failed to decode the signed Sui PTB")
+        null
+    } catch (e: IllegalStateException) {
+        Timber.w(e, "Failed to decode the signed Sui PTB")
+        null
+    }
 
 /**
  * The Cosmos staking / distribution / governance message type URLs whose presence in a signed body

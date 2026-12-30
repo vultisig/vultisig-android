@@ -50,7 +50,25 @@ interface SuiApi {
     suspend fun checkStatus(txHash: String): SuiTransactionBlockResponse?
 
     suspend fun getLatestCheckpointSequenceNumber(): Long?
+
+    /** What a SIP-58 address-balance send of [coinType] from [address] needs from the chain. */
+    suspend fun getAddressBalanceContext(
+        address: String,
+        coinType: String,
+    ): SuiAddressBalanceContext
 }
+
+/**
+ * SIP-58 address balances (funds credited by `send_funds`, held outside any `Coin<T>` object) plus
+ * the epoch, reference gas price and chain identifier a `ValidDuring` transaction is bound to.
+ */
+data class SuiAddressBalanceContext(
+    val suiAddressBalance: BigInteger,
+    val tokenAddressBalance: BigInteger,
+    val epoch: Long,
+    val referenceGasPrice: BigInteger,
+    val chainIdentifier: String,
+)
 
 /**
  * Sui reads, simulation and broadcast over GraphQL RPC.
@@ -344,6 +362,42 @@ internal class SuiApiImpl @Inject constructor(http: HttpClient, private val json
             null
         }
 
+    override suspend fun getAddressBalanceContext(
+        address: String,
+        coinType: String,
+    ): SuiAddressBalanceContext {
+        val response =
+            graphQl
+                .query(
+                    ADDRESS_BALANCE_CONTEXT_QUERY,
+                    buildJsonObject {
+                        put("owner", address)
+                        put("coinType", coinType.ifEmpty { NATIVE_SUI_COIN_TYPE })
+                    },
+                )
+                .decode<AddressBalanceContextResponse>()
+        // An absent balance is an unknown, never zero: the node reports "0" for an address with
+        // no address balance, so null here is a failed read and must not size a withdrawal.
+        val owner = response.address ?: throw SuiRpcException("address balances did not load")
+        val epoch = response.epoch ?: throw SuiRpcException("epoch did not load")
+        return SuiAddressBalanceContext(
+            suiAddressBalance = owner.sui?.addressBalance.requireAmount("SUI address balance"),
+            tokenAddressBalance =
+                owner.token?.addressBalance.requireAmount("token address balance"),
+            epoch = epoch.epochId ?: throw SuiRpcException("epoch id did not load"),
+            referenceGasPrice = epoch.referenceGasPrice.requireAmount("reference gas price"),
+            chainIdentifier =
+                response.chainIdentifier?.takeIf { it.isNotEmpty() }
+                    ?: throw SuiRpcException("chain identifier did not load"),
+        )
+    }
+
+    private fun String?.requireAmount(label: String): BigInteger {
+        val raw = this ?: throw SuiRpcException("$label did not load")
+        return raw.toBigIntegerOrNull()?.takeIf { it.signum() >= 0 }
+            ?: throw SuiRpcException("unparsable $label: $raw")
+    }
+
     /**
      * Decodes a GraphQL `data` object into [T].
      *
@@ -446,6 +500,19 @@ internal class SuiApiImpl @Inject constructor(http: HttpClient, private val json
                 .trimIndent()
 
         val LATEST_CHECKPOINT_QUERY = "query { checkpoint { sequenceNumber } }"
+
+        val ADDRESS_BALANCE_CONTEXT_QUERY =
+            """
+            query getAddressBalanceContext(${'$'}owner: SuiAddress!, ${'$'}coinType: String!) {
+              chainIdentifier
+              epoch { epochId referenceGasPrice }
+              address(address: ${'$'}owner) {
+                sui: balance(coinType: "$NATIVE_SUI_COIN_TYPE") { addressBalance }
+                token: balance(coinType: ${'$'}coinType) { addressBalance }
+              }
+            }
+            """
+                .trimIndent()
     }
 }
 
@@ -473,7 +540,21 @@ internal class SuiApiImpl @Inject constructor(http: HttpClient, private val json
 private data class BalanceAmount(
     val totalBalance: String? = null,
     val coinBalance: String? = null,
+    val addressBalance: String? = null,
 )
+
+@Serializable
+private data class AddressBalanceContextResponse(
+    val chainIdentifier: String? = null,
+    val epoch: EpochIdentity? = null,
+    val address: AddressBalances? = null,
+)
+
+@Serializable
+private data class EpochIdentity(val epochId: Long? = null, val referenceGasPrice: String? = null)
+
+@Serializable
+private data class AddressBalances(val sui: BalanceAmount? = null, val token: BalanceAmount? = null)
 
 @Serializable private data class EpochResponse(val epoch: EpochData? = null)
 

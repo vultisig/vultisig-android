@@ -76,4 +76,26 @@ internal class PriceImpactTest {
         assertEquals("+0.20%", display.percent)
         assertEquals(PriceImpactLevel.GOOD, display.level)
     }
+
+    @Test
+    fun `zero and sub-rounding impact render without a leading plus sign`() {
+        val zero = formatPriceImpact(BigDecimal.ZERO)!!
+        assertEquals("0.00%", zero.percent)
+        assertEquals(PriceImpactLevel.GOOD, zero.level)
+
+        val tiny = formatPriceImpact(BigDecimal("0.00004"))!!
+        assertEquals("0.00%", tiny.percent)
+        assertEquals(PriceImpactLevel.GOOD, tiny.level)
+    }
+
+    @Test
+    fun `rounded percentages match their displayed quality tier`() {
+        val nearOne = formatPriceImpact(BigDecimal("0.00999"))!!
+        assertEquals("-1.00%", nearOne.percent)
+        assertEquals(PriceImpactLevel.AVERAGE, nearOne.level)
+
+        val nearThree = formatPriceImpact(BigDecimal("0.02999"))!!
+        assertEquals("-3.00%", nearThree.percent)
+        assertEquals(PriceImpactLevel.HIGH, nearThree.level)
+    }
 }

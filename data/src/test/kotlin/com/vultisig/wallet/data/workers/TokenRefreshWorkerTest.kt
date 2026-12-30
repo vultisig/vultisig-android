@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
+import com.vultisig.wallet.data.models.Coins
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.repositories.TokenRepository
 import com.vultisig.wallet.data.repositories.VaultRepository
@@ -205,6 +206,25 @@ internal class TokenRefreshWorkerTest {
             coVerify(exactly = 0) { vaultRepository.deleteTokenFromVault(any(), any()) }
             coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
         }
+
+    @Test
+    fun `doWork fills in the price id of a token added by hand before it was curated`() = runTest {
+        val curated = Coins.Ripple.USDC
+        val handAdded = curated.copy(name = "", logo = "", priceProviderID = "")
+        val vault = vault(id = "vault-9", coins = listOf(coin(Chain.Ripple)))
+
+        coEvery { vaultRepository.getAll() } returns listOf(vault)
+        coEvery { vaultRepository.getDisabledCoinIds(vault.id) } returns emptyList()
+        every { vaultRepository.getEnabledTokens(vault.id) } returns flowOf(listOf(handAdded))
+        coEvery { tokenRepository.getRefreshTokens(Chain.Ripple, vault) } returns listOf(curated)
+        coEvery { vaultRepository.replaceTokenInVault(any(), any(), any()) } returns Unit
+
+        buildWorker().doWork()
+
+        coVerify(exactly = 1) {
+            vaultRepository.replaceTokenInVault(vault.id, handAdded, curated)
+        }
+    }
 
     @Test
     fun `doWork leaves an already-correct token untouched`() = runTest {

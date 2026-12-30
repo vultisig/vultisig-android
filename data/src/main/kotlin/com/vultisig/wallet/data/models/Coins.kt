@@ -743,193 +743,6 @@ object Coins {
         val all = listOf(BCH)
     }
 
-    object Blast {
-        val AI =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "AI",
-                name = "Any Inu",
-                logo = "anyinu",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x764933fbAd8f5D04Ccd088602096655c2ED9879F",
-                isNativeToken = false,
-            )
-
-        val BAG =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "BAG",
-                name = "Bag",
-                logo = "bag",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0xb9dfCd4CF589bB8090569cb52FaC1b88Dbe4981F",
-                isNativeToken = false,
-            )
-
-        val BLAST =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "BLAST",
-                name = "Blast",
-                logo = "blast",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0xb1a5700fA2358173Fe465e6eA4Ff52E36e88E2ad",
-                isNativeToken = false,
-            )
-
-        val DACKIE =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "DACKIE",
-                name = "Dackie",
-                logo = "dackie",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x47C337Bd5b9344a6F3D6f58C474D9D8cd419D8cA",
-                isNativeToken = false,
-            )
-
-        val ETH =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "ETH",
-                name = "Ethereum",
-                logo = "eth",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "ethereum",
-                contractAddress = "",
-                isNativeToken = true,
-            )
-
-        val JUICE =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "JUICE",
-                name = "Juice Finance",
-                logo = "juice",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x818a92bc81Aad0053d72ba753fb5Bc3d0C5C0923",
-                isNativeToken = false,
-            )
-
-        val MIM =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "MIM",
-                name = "Magic Internet Money",
-                logo = "mim",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x76DA31D7C9CbEAE102aff34D3398bC450c8374c1",
-                isNativeToken = false,
-            )
-
-        val OMNI =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "OMNI",
-                name = "OmniCat",
-                logo = "omni",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x9e20461bc2c4c980f62f1B279D71734207a6A356",
-                isNativeToken = false,
-            )
-
-        val USDB =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "USDB",
-                name = "USDB",
-                logo = "usdb",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x4300000000000000000000000000000000000003",
-                isNativeToken = false,
-            )
-
-        val WBTC =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "WBTC",
-                name = "Wrapped Bitcoin",
-                logo = "wbtc",
-                address = "",
-                decimal = 8,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0xF7bc58b8D8f97ADC129cfC4c9f45Ce3C0E1D2692",
-                isNativeToken = false,
-            )
-
-        val WETH =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "WETH",
-                name = "Wrapped Ether",
-                logo = "weth",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "ethereum",
-                contractAddress = "0x4300000000000000000000000000000000000004",
-                isNativeToken = false,
-            )
-
-        val ZERO =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "ZERO",
-                name = "ZeroLend",
-                logo = "zero",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x357f93E17FdabEcd3fEFc488a2d27dff8065d00f",
-                isNativeToken = false,
-            )
-
-        val bLOOKS =
-            Coin(
-                chain = Chain.Blast,
-                ticker = "bLOOKS",
-                name = "Blast LooksRare",
-                logo = "blooks",
-                address = "",
-                decimal = 18,
-                hexPublicKey = "",
-                priceProviderID = "",
-                contractAddress = "0x406F10d635be12ad33D6B133C6DA89180f5B999e",
-                isNativeToken = false,
-            )
-
-        val all =
-            listOf(AI, BAG, BLAST, DACKIE, ETH, JUICE, MIM, OMNI, USDB, WBTC, WETH, ZERO, bLOOKS)
-    }
-
     object BscChain {
         val AAVE =
             Coin(
@@ -2320,7 +2133,49 @@ object Coins {
                 isNativeToken = false,
             )
 
-        val all = listOf(XRP, RLUSD)
+        /** Circle's USDC on the XRPL; the currency code is the 40-hex form of `USDC`. */
+        val USDC =
+            Coin(
+                chain = Chain.Ripple,
+                ticker = "USDC",
+                name = "USD Coin",
+                logo = "usdc",
+                address = "",
+                decimal = RIPPLE_TOKEN_DECIMALS,
+                hexPublicKey = "",
+                priceProviderID = "usd-coin",
+                contractAddress =
+                    rippleTokenContractAddress(
+                        currency = "5553444300000000000000000000000000000000",
+                        issuer = "rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE",
+                    ),
+                isNativeToken = false,
+            )
+
+        /**
+         * Equilibrium Games. The on-ledger currency code is the 40-hex form of `Equilibrium`, so
+         * the TrustSet and activation sheet read that name while the asset list shows `EQ`.
+         */
+        val EQ =
+            Coin(
+                chain = Chain.Ripple,
+                ticker = "EQ",
+                name = "Equilibrium Games",
+                logo =
+                    "https://coin-images.coingecko.com/coins/images/18959/large/USO9eUfE_400x400.jpg",
+                address = "",
+                decimal = RIPPLE_TOKEN_DECIMALS,
+                hexPublicKey = "",
+                priceProviderID = "equilibrium",
+                contractAddress =
+                    rippleTokenContractAddress(
+                        currency = "457175696C69627269756D000000000000000000",
+                        issuer = "rpakCr61Q92abPXJnVboKENmpKssWyHpwu",
+                    ),
+                isNativeToken = false,
+            )
+
+        val all = listOf(XRP, RLUSD, USDC, EQ)
     }
 
     object Solana {
@@ -4819,7 +4674,6 @@ object Coins {
             Chain.Base to Base.all,
             Chain.Bitcoin to Bitcoin.all,
             Chain.BitcoinCash to BitcoinCash.all,
-            Chain.Blast to Blast.all,
             Chain.BscChain to BscChain.all,
             Chain.CronosChain to CronosChain.all,
             Chain.Dash to Dash.all,

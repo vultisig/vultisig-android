@@ -9,6 +9,7 @@ import com.vultisig.wallet.R
 import com.vultisig.wallet.data.repositories.KeyImportRepository
 import com.vultisig.wallet.data.usecases.CheckMnemonicDuplicateUseCase
 import com.vultisig.wallet.data.usecases.MnemonicValidationResult
+import com.vultisig.wallet.data.usecases.mnemonicTargetWordCount
 import com.vultisig.wallet.data.usecases.ValidateMnemonicUseCase
 import com.vultisig.wallet.ui.components.inputs.VsTextInputFieldInnerState
 import com.vultisig.wallet.ui.navigation.Destination
@@ -89,8 +90,7 @@ constructor(
 
                 val words = trimmed.split(Regex("\\s+"))
                 val wordCount = words.size
-                // BIP39 supports 12 or 24 words; auto-detect target based on input length
-                val expectedWordCount = if (wordCount > 12) 24 else 12
+                val expectedWordCount = mnemonicTargetWordCount(wordCount)
 
                 val result = validateMnemonic(trimmed)
 

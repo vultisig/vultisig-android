@@ -3,6 +3,7 @@ package com.vultisig.wallet.ui.models.sign
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vultisig.wallet.data.chains.helpers.SigningHelper
 import com.vultisig.wallet.data.repositories.CustomMessagePayloadRepo
 import com.vultisig.wallet.data.repositories.VaultPasswordRepository
 import com.vultisig.wallet.data.usecases.IsVaultHasFastSignByIdUseCase
@@ -34,6 +35,12 @@ internal data class SignMessageTransactionUiModel(
 ) {
     /** [message] as the cards show it: typed data pretty-printed, anything else as signed. */
     val displayMessage: String = typedDataForDisplay(method, message)
+
+    /** The message inside a `personal_sign` EIP-191 envelope, for the Done screen. */
+    val envelopeText: String? =
+        if (method.equals("personal_sign", ignoreCase = true))
+            SigningHelper.eip191DisplayText(message)?.takeIf { it.isNotEmpty() }
+        else null
 }
 
 internal data class VerifySignMessageUiModel(

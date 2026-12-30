@@ -19,8 +19,8 @@ android {
         applicationId = "com.vultisig.wallet"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = 36
-        versionCode = 124
-        versionName = "1.0.124"
+        versionCode = 126
+        versionName = "1.0.126"
 
         testInstrumentationRunner = "com.vultisig.wallet.util.HiltTestRunner"
 

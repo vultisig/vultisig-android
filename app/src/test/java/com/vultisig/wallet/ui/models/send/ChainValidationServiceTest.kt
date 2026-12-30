@@ -292,6 +292,62 @@ internal class ChainValidationServiceTest {
         )
     }
 
+    @Test
+    fun `validateCardanoUTXORequirements - token change short of its min-ADA throws`() {
+        // The planned change output that keeps the tokens lacks 0.1 ADA of its min-ADA
+        val exception =
+            assertThrows(InvalidTransactionDataException::class.java) {
+                service.validateCardanoUTXORequirements(
+                    sendAmount = BigInteger.valueOf(5_000_000),
+                    totalBalance = BigInteger.valueOf(10_000_000),
+                    estimatedFee = BigInteger.valueOf(250_000),
+                    tokenChangeShortfall = BigInteger.valueOf(100_000),
+                    signedFee = BigInteger.valueOf(250_000),
+                )
+            }
+        assertEquals(
+            R.string.this_amount_would_leave_too_little_change,
+            (exception.text as UiText.FormattedText).resId,
+        )
+    }
+
+    @Test
+    fun `validateCardanoUTXORequirements - token change at its min-ADA passes`() {
+        service.validateCardanoUTXORequirements(
+            sendAmount = BigInteger.valueOf(8_250_000),
+            totalBalance = BigInteger.valueOf(10_000_000),
+            estimatedFee = BigInteger.valueOf(250_000),
+            tokenChangeShortfall = BigInteger.ZERO,
+            signedFee = BigInteger.valueOf(250_000),
+        )
+    }
+
+    @Test
+    fun `validateCardanoUTXORequirements - token send checks dust change at the signed fee`() {
+        // A Max fitted to a 0.25 ADA signed fee leaves exactly 1.4 ADA of change. At the form's
+        // 0.30 ADA estimate it would look like 1.35 ADA and be refused.
+        service.validateCardanoUTXORequirements(
+            sendAmount = BigInteger.valueOf(8_350_000),
+            totalBalance = BigInteger.valueOf(10_000_000),
+            estimatedFee = BigInteger.valueOf(300_000),
+            tokenChangeShortfall = BigInteger.ZERO,
+            signedFee = BigInteger.valueOf(250_000),
+        )
+    }
+
+    @Test
+    fun `validateCardanoUTXORequirements - token-free send checks dust change at the estimate`() {
+        // Same numbers without native assets: the estimate still drives the dust check
+        assertThrows(InvalidTransactionDataException::class.java) {
+            service.validateCardanoUTXORequirements(
+                sendAmount = BigInteger.valueOf(8_350_000),
+                totalBalance = BigInteger.valueOf(10_000_000),
+                estimatedFee = BigInteger.valueOf(300_000),
+                signedFee = BigInteger.valueOf(250_000),
+            )
+        }
+    }
+
     // checkIsReapable Ripple tests
 
     private val xrpCoin =

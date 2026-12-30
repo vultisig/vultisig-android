@@ -111,6 +111,7 @@ constructor(
                 amount = BigInteger.ZERO,
                 to = srcAddress,
                 isMax = false,
+                isDeposit = true,
             )
         val fees =
             withContext(Dispatchers.IO) { feeServiceComposite.calculateFees(blockchainTransaction) }

@@ -2,6 +2,7 @@ package com.vultisig.wallet.data.api.chains.ton
 
 import com.vultisig.wallet.data.utils.NetworkException
 import com.vultisig.wallet.data.utils.bodyOrThrow
+import java.math.BigInteger
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -153,6 +154,17 @@ data class TonAccountStakingInfoJson(
     @SerialName("pending_withdraw") val pendingWithdraw: Long = 0,
     @SerialName("ready_withdraw") val readyWithdraw: Long = 0,
 )
+
+/**
+ * Full position size in nanotons. A Whales pool keeps a requested withdrawal inside [amount] until
+ * the round settles, then reports `amount = 0` + [readyWithdraw]; a `tf` pool reports
+ * `amount = 0, pendingWithdraw = stake`. So [pendingWithdraw] is only a fallback for a zero
+ * [amount] (adding it would double the stake, `max` is wrong as tonapi rounds it to 0.01 TON).
+ */
+fun TonAccountStakingInfoJson.stakedTotal(): BigInteger =
+    BigInteger.valueOf(if (amount > 0) amount else pendingWithdraw) +
+        BigInteger.valueOf(pendingDeposit) +
+        BigInteger.valueOf(readyWithdraw)
 
 /** tonapi's envelope for a run get-method call; [decoded] is only meaningful on success. */
 @Serializable

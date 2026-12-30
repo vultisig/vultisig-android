@@ -7,11 +7,13 @@ import com.vultisig.wallet.data.blockchain.FeeServiceComposite
 import com.vultisig.wallet.data.blockchain.cosmos.TerraClassicTax
 import com.vultisig.wallet.data.blockchain.model.Transfer
 import com.vultisig.wallet.data.blockchain.model.VaultData
+import com.vultisig.wallet.data.chains.helpers.CardanoHelper
 import com.vultisig.wallet.data.models.Account
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.TokenStandard
 import com.vultisig.wallet.data.models.TokenValue
 import com.vultisig.wallet.data.models.Vault
+import com.vultisig.wallet.data.models.getDustThreshold
 import com.vultisig.wallet.data.models.getPubKeyByChain
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
 import com.vultisig.wallet.data.repositories.BlockChainSpecificAndUtxo
@@ -252,6 +254,12 @@ internal class AmountFractionManager(
             }
         }
 
+        if (isMax && defiType == null && chain == Chain.Cardano && token.isNativeToken) {
+            calculateCardanoMaxKeepingAssets(selectedAccount)?.let {
+                return it
+            }
+        }
+
         var amount =
             if (gasFee.value != null) {
                 fetchPercentageOfAvailableBalance(percentage)
@@ -376,6 +384,79 @@ internal class AmountFractionManager(
             throw e
         } catch (e: Exception) {
             Timber.e(e, "Failed to plan UTXO max amount")
+            null
+        }
+    }
+
+    /**
+     * Max for an ADA send from a vault whose UTXOs carry native assets: `sum(utxos) - fee - floor`.
+     *
+     * Such a send can't sweep (that would move every asset to the recipient), so the assets stay
+     * in a change output, which needs its own min-ADA. The floor is the larger of that min-ADA and
+     * the 1.4 ADA change minimum the send check enforces. The fee is planned at an amount below
+     * the input sum, because at or above it WalletCore prices a sweep; the form's fee can't be
+     * used either, since it may still be the flat estimate.
+     *
+     * Returns null when no input carries native assets (the regular Max path applies) or when the
+     * UTXOs haven't loaded yet.
+     */
+    private suspend fun calculateCardanoMaxKeepingAssets(account: Account): BigDecimal? {
+        val token = account.token
+        val spec = specific.value ?: return null
+        val cardano = spec.blockChainSpecific as? BlockChainSpecific.Cardano ?: return null
+        val utxos = spec.utxos
+        if (!CardanoHelper.carriesNativeAssets(utxos)) return null
+
+        val enteredDst = addressFieldState.text.asAddressInput().takeIf { it.isNotBlank() }
+        val memo = memoFieldState.text.toString().takeIf { it.isNotBlank() }
+
+        return try {
+            withContext(Dispatchers.IO) {
+                val inputTotal =
+                    utxos.fold(BigInteger.ZERO) { sum, utxo -> sum + utxo.amount.toBigInteger() }
+                val changeMinAda =
+                    CardanoHelper.changeMinAda(token.address, utxos) ?: return@withContext null
+                val floor = changeMinAda.max(Chain.Cardano.getDustThreshold)
+
+                // Before an address is entered, or while it's still invalid, price the output at
+                // the vault's own address. Continue re-fits the amount to the fee it signs.
+                fun estimate(dst: String, amount: BigInteger) =
+                    CardanoHelper.estimateFee(
+                        coin = token,
+                        toAmount = amount,
+                        toAddress = dst,
+                        sendMaxAmount = false,
+                        ttl = cardano.ttl.toLong(),
+                        utxos = utxos,
+                        memo = memo,
+                    )
+                val probe = inputTotal - floor
+                val (dst, probeFee) =
+                    enteredDst?.let { entered ->
+                        runCatching { entered to estimate(entered, probe) }.getOrNull()
+                    } ?: (token.address to estimate(token.address, probe))
+
+                val start = inputTotal - probeFee.toBigInteger() - floor
+                if (start.signum() <= 0) return@withContext BigDecimal.ZERO
+                // The exact plan may spend only some inputs, so its change can need more than the
+                // floor; fit the amount to that plan.
+                val (fitted, _) =
+                    CardanoHelper.fitAdaAmountToChange(
+                        coin = token,
+                        amount = start,
+                        toAddress = dst,
+                        ttl = cardano.ttl.toLong(),
+                        utxos = utxos,
+                        memo = memo,
+                        minFee = probeFee,
+                    )
+                val max = fitted.max(BigInteger.ZERO)
+                TokenValue.createDecimal(max, token.decimal).stripTrailingZeros()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to plan the Cardano max that keeps native assets")
             null
         }
     }

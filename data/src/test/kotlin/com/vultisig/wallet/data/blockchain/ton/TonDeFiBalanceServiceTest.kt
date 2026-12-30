@@ -178,6 +178,20 @@ internal class TonDeFiBalanceServiceTest {
     }
 
     @Test
+    fun `a ready-only withdrawal is emitted as stake`() = runTest {
+        coEvery { api.getNominatorPools(address) } returns
+            listOf(
+                TonAccountStakingInfoJson(pool = "0:whales", amount = 0, readyWithdraw = 50_000_000_000)
+            )
+        coEvery { api.getStakingPool("0:whales") } returns TonStakingPoolInfoJson(apy = 5.0)
+        coEvery { repo.getStakingDetailsByCoindId(vaultId, Coins.Ton.TON.id) } returns null
+
+        val balances = service.getRemoteDeFiBalance(address, vaultId).single().balances
+
+        assertEquals(BigInteger.valueOf(50_000_000_000), balances.single().amount)
+    }
+
+    @Test
     fun `no positions yields an empty balance`() = runTest {
         coEvery { api.getNominatorPools(address) } returns emptyList()
 

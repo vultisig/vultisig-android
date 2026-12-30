@@ -109,6 +109,7 @@ abstract class TransactionHistoryDao {
     )
     abstract suspend fun updateStatus(id: String, status: TransactionStatus, lastCheckedAt: Long)
 
+    /** Returns the number of rows moved to CONFIRMED: 0 for a missing or already-terminal row. */
     @Query(
         """
         UPDATE transaction_history
@@ -117,7 +118,7 @@ abstract class TransactionHistoryDao {
         WHERE id = :id AND status NOT IN ('CONFIRMED', 'FAILED', 'REFUNDED')
     """
     )
-    abstract suspend fun updateToConfirmed(id: String, confirmedAt: Long, lastCheckedAt: Long)
+    abstract suspend fun updateToConfirmed(id: String, confirmedAt: Long, lastCheckedAt: Long): Int
 
     @Query(
         """

@@ -48,7 +48,11 @@ data class SubstrateSignerPayload(
 
     fun genesisHashBytes(): ByteArray = hexBytes("genesisHash", genesisHash)
 
-    fun blockHashBytes(): ByteArray = hexBytes("blockHash", blockHash)
+    fun blockHashBytes(): ByteArray {
+        val hash = hexBytes("blockHash", blockHash)
+        check(hash.size == HASH_LENGTH) { "Substrate signer payload blockHash is not 32 bytes" }
+        return hash
+    }
 
     fun nonceValue(): Long = u32("nonce", nonce)
 

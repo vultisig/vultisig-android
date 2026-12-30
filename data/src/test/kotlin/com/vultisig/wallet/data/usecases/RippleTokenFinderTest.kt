@@ -18,9 +18,9 @@ import org.junit.jupiter.api.Test
  * Discovery rules for XRPL trust-line holdings surfaced into the asset list (issue #5210).
  *
  * Discovery is gated to the curated [Coins] catalog: anyone can open a trust line under any
- * currency label, so only pairs the catalog lists are surfaced. The tests drive that gate through
- * the one catalog entry that exists today, RLUSD, whose currency/issuer pair is read from the
- * catalog so the suite tracks it automatically.
+ * currency label, so only pairs the catalog lists are surfaced. Most tests drive that gate through
+ * RLUSD, whose currency/issuer pair is read from the catalog so the suite tracks it automatically;
+ * the Circle USDC and EQ tests spell their pairs as literals so a typo in the catalog is caught.
  */
 class RippleTokenFinderTest {
 
@@ -60,6 +60,32 @@ class RippleTokenFinderTest {
     @Test
     fun `a curated currency from an uncurated issuer is not surfaced`() = runTest {
         assertTrue(find(line(account = OTHER_ISSUER, balance = "42")).isEmpty())
+    }
+
+    @Test
+    fun `a Circle USDC line is surfaced as its catalog entry`() = runTest {
+        val coin =
+            find(line(currency = USDC_HEX, account = USDC_ISSUER, balance = "12.5")).single()
+
+        assertEquals(Coins.Ripple.USDC, coin)
+        assertEquals("USDC", coin.ticker)
+        assertEquals("usdc", coin.logo)
+        assertEquals("usd-coin", coin.priceProviderID)
+    }
+
+    @Test
+    fun `an EQ line is surfaced as its catalog entry`() = runTest {
+        val coin = find(line(currency = EQ_HEX, account = EQ_ISSUER, balance = "300")).single()
+
+        assertEquals(Coins.Ripple.EQ, coin)
+        assertEquals("EQ", coin.ticker)
+        assertEquals("equilibrium", coin.priceProviderID)
+    }
+
+    // Only Circle's issuer is curated; a USDC code minted by anyone else stays hidden.
+    @Test
+    fun `USDC from an issuer other than Circle is not surfaced`() = runTest {
+        assertTrue(find(line(currency = USDC_HEX, account = OTHER_ISSUER, balance = "42")).isEmpty())
     }
 
     // Anyone can open a trust line labelled "USD"; without a catalog entry it is unverifiable.
@@ -105,5 +131,9 @@ class RippleTokenFinderTest {
         const val ACCOUNT = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh"
         const val ISSUER = "rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B"
         const val OTHER_ISSUER = "rcoef87SYMJ58NAFx7fNM5frVknmvHsvJ"
+        const val USDC_HEX = "5553444300000000000000000000000000000000"
+        const val USDC_ISSUER = "rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE"
+        const val EQ_HEX = "457175696C69627269756D000000000000000000"
+        const val EQ_ISSUER = "rpakCr61Q92abPXJnVboKENmpKssWyHpwu"
     }
 }

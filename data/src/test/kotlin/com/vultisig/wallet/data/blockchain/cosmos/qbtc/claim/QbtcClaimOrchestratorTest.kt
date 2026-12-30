@@ -32,10 +32,13 @@ class QbtcClaimOrchestratorTest {
 
     private val signature = QbtcClaimBtcRoundResult("01".repeat(32), "02".repeat(32), "01")
 
+    private fun claimText(destination: String) =
+        QbtcClaimMessage.text(QbtcNetworkConfig.CHAIN_ID, btcAddress, destination)
+
     private fun matchingProofResponse(txHash: String? = "ab".repeat(32)) =
         ClaimProofResponse(
             txHash = txHash,
-            messageText = "qbtc-claim-v1|qbtc|$btcAddress|$qbtcAddress",
+            messageText = claimText(qbtcAddress),
             bitcoinAddress = btcAddress,
             claimerAddress = qbtcAddress,
         )
@@ -107,7 +110,7 @@ class QbtcClaimOrchestratorTest {
     fun `an echo of a different claim fails with a mismatch`() = runTest {
         val tampered =
             listOf(
-                matchingProofResponse().copy(messageText = "qbtc-claim-v1|qbtc|$btcAddress|evil"),
+                matchingProofResponse().copy(messageText = claimText("evil")),
                 matchingProofResponse().copy(bitcoinAddress = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"),
                 matchingProofResponse().copy(claimerAddress = "qbtc1attacker"),
                 matchingProofResponse().copy(receiverAddress = "qbtc1attacker"),

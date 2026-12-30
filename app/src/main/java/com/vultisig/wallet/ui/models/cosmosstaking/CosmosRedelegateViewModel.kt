@@ -324,7 +324,7 @@ constructor(
                     amountDecimal.toPlainString(),
                     coin.decimal,
                 )
-            val gasFee = TokenValue(value = BigInteger.valueOf(entry.feeAmount), token = coin)
+            val gasFee = TokenValue(value = BigInteger.valueOf(entry.redelegateFeeAmount), token = coin)
 
             val specific =
                 withContext(ioDispatcher) {
@@ -431,7 +431,7 @@ constructor(
 
             val spendableBalance =
                 withContext(ioDispatcher) { balanceRepository.cachedSpendableBalance(nativeCoin) }
-            val estimatedFee = BigDecimal(entry.feeAmount).movePointLeft(nativeCoin.decimal)
+            val estimatedFee = BigDecimal(entry.redelegateFeeAmount).movePointLeft(nativeCoin.decimal)
             val hasSufficientBalanceForFee = spendableBalance >= estimatedFee
 
             state.update {
