@@ -38,9 +38,8 @@ class QbtcProofServiceTest {
 
     private val request =
         ClaimProofRequest.create(
-            rHex = "01".repeat(24),
-            sHex = "02".repeat(32),
-            compressedPubkeyHex = "03".repeat(33),
+            signature = QbtcClaimBtcRoundResult("01".repeat(32), "02".repeat(32), "00"),
+            bitcoinAddress = "bc1qatknmeca5p0fy5decdj5704hf7prt47e0e7e9n",
             utxos = listOf(ClaimableUtxo(txid = "aa".repeat(32), vout = 0, amount = 1_000)),
             claimerAddress = "qbtc1abc",
             chainId = QbtcNetworkConfig.CHAIN_ID,
@@ -70,9 +69,10 @@ class QbtcProofServiceTest {
     @Test
     fun `generateProof decodes the prove response`() = runTest {
         val body =
-            """{"proof":"ff00","message_hash":"${"bb".repeat(32)}","address_hash":"${"cc".repeat(20)}","qbtc_address_hash":"${"dd".repeat(32)}","tx_hash":"${"ab".repeat(32)}"}"""
+            """{"proof":"ff00","bitcoin_address":"bc1qatknmeca5p0fy5decdj5704hf7prt47e0e7e9n","claimer_address":"qbtc1abc","tx_hash":"${"ab".repeat(32)}"}"""
         val response = service { HttpStatusCode.OK to body }.generateProof(request)
-        assertEquals("ff00", response.proof)
+        assertEquals("bc1qatknmeca5p0fy5decdj5704hf7prt47e0e7e9n", response.bitcoinAddress)
+        assertEquals("qbtc1abc", response.claimerAddress)
         assertEquals("ab".repeat(32), response.txHash)
     }
 

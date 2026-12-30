@@ -208,7 +208,8 @@ class BuildCosmosStakingKeysignPayloadUseCaseTests {
                 gasLimit = 800_000L,
                 feeDenom = "qbtc",
                 feeAmount = 800L,
-                pubKeyTypeUrl = "/cosmos.crypto.mldsa.PubKey",
+                pubKeyTypeUrl = "/cosmos.crypto.mldsa65.PubKey",
+                signMode = 1000L,
             )
         assertContentEquals(expectedAuth, Base64.getDecoder().decode(signDirect.authInfoBytes))
     }

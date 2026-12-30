@@ -8,6 +8,7 @@ import com.vultisig.wallet.data.repositories.TokenRepository
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -33,20 +34,26 @@ internal class ResolveQbtcClaimCoinsUseCaseTest {
             isNativeToken = true,
         )
 
-    /** Already-enabled accounts are returned as-is, without deriving anything. */
+    /**
+     * An enabled coin keeps its fields, but its address is re-derived from the vault's keys: a
+     * stored QBTC address from before the SHA256[:20] derivation must not reach the signed claim.
+     */
     @Test
-    fun `returns enabled coins as-is`() = runTest {
-        val vault =
-            Vault(
-                id = "v",
-                name = "v",
-                coins = listOf(coin(Chain.Bitcoin, "btcAddr"), coin(Chain.Qbtc, "qbtcAddr")),
-            )
+    fun `re-derives the addresses of enabled coins`() = runTest {
+        val storedBtc = coin(Chain.Bitcoin, "btcAddr")
+        val storedQbtc = coin(Chain.Qbtc, "staleRipemdQbtcAddr")
+        val vault = Vault(id = "v", name = "v", coins = listOf(storedBtc, storedQbtc))
+        coEvery { chainAccountAddressRepository.getAddress(storedBtc, vault) } returns
+            ("btcAddr" to "btcPub")
+        coEvery { chainAccountAddressRepository.getAddress(storedQbtc, vault) } returns
+            ("derivedQbtc" to "qbtcPub")
 
         val result = useCase(vault)
 
         result.btc.address shouldBe "btcAddr"
-        result.qbtc.address shouldBe "qbtcAddr"
+        result.qbtc.address shouldBe "derivedQbtc"
+        result.qbtc.hexPublicKey shouldBe "qbtcPub"
+        coVerify(exactly = 0) { tokenRepository.getNativeToken(any()) }
     }
 
     /** A missing account is derived in-memory from the native template and the vault's keys. */

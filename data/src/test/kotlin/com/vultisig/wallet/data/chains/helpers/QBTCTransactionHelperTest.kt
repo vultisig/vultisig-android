@@ -106,6 +106,38 @@ class QBTCTransactionHelperTest {
             accountNumber = accountNumber,
         )
 
+    /**
+     * vultisig-sdk#2603 `testdata/cross-encoder-golden/qbtc-msgsend.json`: a MsgSend SignDoc with
+     * the `/cosmos.crypto.mldsa65.PubKey` type URL and sign mode 1000, pinned by two independent
+     * SDK encoders.
+     */
+    @Test
+    fun `MsgSend SignDoc matches the SDK cross-encoder golden vector`() {
+        val golden =
+            payload(
+                coin =
+                    nativeCoin.copy(
+                        address = "qbtc1sender0000000000000000000000000000000",
+                        hexPublicKey = "aa".repeat(32),
+                    ),
+                toAddress = "qbtc1receiver000000000000000000000000000000",
+                toAmount = BigInteger("123456"),
+                memo = "compileTx golden",
+                blockChainSpecific =
+                    cosmosSpecific(
+                        accountNumber = BigInteger("7"),
+                        sequence = BigInteger("3"),
+                        gas = BigInteger("2500"),
+                        gasLimit = BigInteger("300000"),
+                    ),
+            )
+
+        assertEquals(
+            listOf("d28c2d04c2842a4232dab9d88be5c70b9fbf33a9130ef5ac1d849c4dd956ea0a"),
+            helper.getPreSignedImageHash(golden),
+        )
+    }
+
     @Test
     fun `getPreSignedImageHash returns single SHA-256 hash`() {
         val hashes = helper.getPreSignedImageHash(payload())

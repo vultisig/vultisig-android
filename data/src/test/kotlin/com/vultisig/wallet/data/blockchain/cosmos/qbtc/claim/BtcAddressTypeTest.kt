@@ -31,12 +31,11 @@ class BtcAddressTypeTest {
     }
 
     @Test
-    fun `ecdsa circuit for all non-taproot types, schnorr for taproot`() {
-        assertEquals(QbtcClaimCircuit.ECDSA, BtcAddressType.P2PKH.circuit)
-        assertEquals(QbtcClaimCircuit.ECDSA, BtcAddressType.P2WPKH.circuit)
-        assertEquals(QbtcClaimCircuit.ECDSA, BtcAddressType.P2SH_P2WPKH.circuit)
-        assertEquals(QbtcClaimCircuit.ECDSA, BtcAddressType.P2WSH.circuit)
-        assertEquals(QbtcClaimCircuit.SCHNORR, BtcAddressType.P2TR.circuit)
+    fun `only P2PKH and P2WPKH are claimable`() {
+        assertEquals(
+            listOf(BtcAddressType.P2PKH, BtcAddressType.P2WPKH),
+            BtcAddressType.entries.filter { it.isClaimable },
+        )
     }
 
     @Test

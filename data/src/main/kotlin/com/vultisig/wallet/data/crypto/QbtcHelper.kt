@@ -6,11 +6,13 @@ object QbtcHelper {
 
     private const val BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
+    private const val ADDRESS_BYTES = 20
+
+    /** QBTC address of an ML-DSA public key: `bech32("qbtc", SHA256(pubkey)[:20])`. */
     fun deriveAddress(mldsaPubKeyHex: String): String {
         val pubKeyBytes = mldsaPubKeyHex.hexToByteArray()
-        val sha256 = MessageDigest.getInstance("SHA-256").digest(pubKeyBytes)
-        val ripemd160 = Ripemd160.hash(sha256)
-        return bech32Encode("qbtc", convertBits(ripemd160, 8, 5, true))
+        val hash = MessageDigest.getInstance("SHA-256").digest(pubKeyBytes).copyOf(ADDRESS_BYTES)
+        return bech32Encode("qbtc", convertBits(hash, 8, 5, true))
     }
 
     private fun convertBits(data: ByteArray, fromBits: Int, toBits: Int, pad: Boolean): ByteArray {

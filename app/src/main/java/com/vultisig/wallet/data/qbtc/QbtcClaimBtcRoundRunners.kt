@@ -38,7 +38,7 @@ private const val BTC_ROUND_ERROR_PREFIX = "QBTC claim BTC round"
 private val btcDerivationPath: String
     get() = CoinType.BITCOIN.compatibleDerivationPath()
 
-/** Runs the DKLS round for [messageHashHex] and extracts the `(r, s)` of the signature. */
+/** Runs the DKLS round for [messageHashHex] and extracts the signature's `(r, s, recid)`. */
 private suspend fun runDklsRound(
     vault: Vault,
     committee: List<String>,
@@ -67,7 +67,11 @@ private suspend fun runDklsRound(
     val signature =
         dkls.signatures[messageHashHex]
             ?: error("$BTC_ROUND_ERROR_PREFIX: missing signature for $messageHashHex")
-    return QbtcClaimBtcRoundResult(rHex = signature.r, sHex = signature.s)
+    return QbtcClaimBtcRoundResult(
+        rHex = signature.r,
+        sHex = signature.s,
+        recoveryIdHex = signature.recoveryID,
+    )
 }
 
 /**

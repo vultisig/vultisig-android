@@ -99,4 +99,24 @@ class QbtcClaimChainServiceTest {
             // rewritten; transient failure keeps the UTXO at its original amount.
             assertEquals(listOf(claimable.copy(amount = 400_000), transient), result)
         }
+
+    @Test
+    fun `filterClaimable drops a UTXO the gateway reports as key-not-found in a 500`() = runTest {
+        val unregistered = ClaimableUtxo(txid = "aa".repeat(32), vout = 1, amount = 365)
+        val otherOutpoint = ClaimableUtxo(txid = "bb".repeat(32), vout = 0, amount = 3716)
+
+        val service =
+            QbtcClaimChainServiceImpl(
+                client { path ->
+                    // The second UTXO gets a not-found error for a different outpoint, which is
+                    // not an answer about it, so it still fails open.
+                    val txid = if (path.contains(unregistered.txid)) unregistered.txid else "cc"
+                    HttpStatusCode.InternalServerError to
+                        """{"code":2,"message":"codespace sdk code 22: key not found: """ +
+                            """UTXO not found: txid=$txid vout=1","details":[]}"""
+                }
+            )
+
+        assertEquals(listOf(otherOutpoint), service.filterClaimable(listOf(unregistered, otherOutpoint)))
+    }
 }

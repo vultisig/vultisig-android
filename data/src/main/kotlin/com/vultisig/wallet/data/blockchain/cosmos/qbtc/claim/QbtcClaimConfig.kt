@@ -14,22 +14,6 @@ object QbtcClaimConfig {
      */
     const val MIN_CLAIM_CONFIRMATIONS = 144L
 
-    /**
-     * The proof service expects `signature_r` zero-padded to this byte width — 24, not 32, matching
-     * the proof circuit's witness size.
-     */
-    const val PROOF_SERVICE_R_BYTES = 24
-
-    /** The proof service expects `signature_s` zero-padded to 32 bytes. */
-    const val PROOF_SERVICE_S_BYTES = 32
-
     /** Proof generation is a slow PLONK prover — allow up to 5 minutes. */
     const val PROOF_SERVICE_TIMEOUT_MS = 300_000L
-
-    /** ASCII domain-separation tags for the claim message hash. */
-    const val DOMAIN_TAG_PREFIX = "ecdsa-hash160:"
-    const val DOMAIN_TAG_SUFFIX = "qbtc-claim-v1"
-
-    /** The claim message hash uses the first 8 bytes of `SHA256(chainId)`. */
-    const val CHAIN_ID_HASH_PREFIX_BYTES = 8
 }

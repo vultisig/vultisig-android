@@ -4,6 +4,8 @@ import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcNetworkConfig
 import com.vultisig.wallet.data.utils.bodyOrThrow
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -14,6 +16,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import timber.log.Timber
 
 /** On-chain status of a Bitcoin UTXO from the QBTC chain's point of view. */
@@ -24,7 +27,7 @@ internal sealed interface QbtcUtxoStatus {
     /** Already paid out (`entitled_amount == 0`). */
     data object Claimed : QbtcUtxoStatus
 
-    /** The chain has never registered this UTXO (404). */
+    /** The chain has never registered this UTXO (404, or the REST gateway's key-not-found 500). */
     data object NotIndexed : QbtcUtxoStatus
 }
 
@@ -85,7 +88,7 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
     private suspend fun fetchStatus(txid: String, vout: Int): QbtcUtxoStatus? =
         try {
             val response = httpClient.get("${QbtcNetworkConfig.REST_URL}/qbtc/v1/utxo/$txid/$vout")
-            if (response.status == HttpStatusCode.NotFound) {
+            if (response.status == HttpStatusCode.NotFound || response.isUtxoNotFound(txid, vout)) {
                 QbtcUtxoStatus.NotIndexed
             } else {
                 val entitled = response.bodyOrThrow<QbtcUtxoResponseJson>().utxo?.entitledAmount
@@ -102,14 +105,38 @@ internal class QbtcClaimChainServiceImpl @Inject constructor(private val httpCli
             null
         }
 
+    /**
+     * The QBTC REST gateway wraps an unregistered UTXO in a 500 carrying the store's key-not-found
+     * error rather than a 404. Without this, that answer reads as a transient failure and the UTXO
+     * is offered for a claim the chain will reject. Mirrors the SDK's `getOnChainUtxo`.
+     */
+    private suspend fun HttpResponse.isUtxoNotFound(txid: String, vout: Int): Boolean {
+        if (status != HttpStatusCode.InternalServerError) return false
+        val error =
+            try {
+                lenientJson.decodeFromString<QbtcRestErrorJson>(bodyAsText())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return false
+            }
+        return error.code == GRPC_NOT_FOUND_CODE &&
+            error.message.contains("UTXO not found: txid=$txid vout=$vout")
+    }
+
     private companion object {
         const val MAX_CONCURRENT_STATUS_REQUESTS = 8
+        const val GRPC_NOT_FOUND_CODE = 2
+        val lenientJson = Json { ignoreUnknownKeys = true }
     }
 }
 
 @Serializable private class QbtcParamResponseJson(val param: QbtcParam)
 
 @Serializable private class QbtcParam(val key: String = "", val value: String)
+
+@Serializable
+private class QbtcRestErrorJson(val code: Int? = null, val message: String = "")
 
 @Serializable private class QbtcUtxoResponseJson(val utxo: QbtcUtxoEntry? = null)
 
