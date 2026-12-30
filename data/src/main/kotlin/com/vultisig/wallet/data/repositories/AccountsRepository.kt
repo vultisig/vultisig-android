@@ -5,6 +5,7 @@ package com.vultisig.wallet.data.repositories
 import com.vultisig.wallet.data.api.models.thorchain.MergeAccount
 import com.vultisig.wallet.data.blockchain.solana.kamino.KaminoVaultRegistry
 import com.vultisig.wallet.data.blockchain.solana.kamino.coin
+import com.vultisig.wallet.data.crypto.QbtcHelper
 import com.vultisig.wallet.data.mappers.ChainAndTokens
 import com.vultisig.wallet.data.mappers.ChainAndTokensToAddressMapper
 import com.vultisig.wallet.data.models.Account
@@ -18,6 +19,7 @@ import com.vultisig.wallet.data.models.TokenStandard
 import com.vultisig.wallet.data.models.TokenValue
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.isDeFiSupported
+import com.vultisig.wallet.data.models.isMldsa65PublicKey
 import com.vultisig.wallet.data.models.settings.AppCurrency
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -226,10 +228,16 @@ constructor(
 
     private fun buildCacheAddresses(vaultId: String): Flow<CachedAddresses> =
         getVaultAsFlow(vaultId)
-            // Settle a drifted Solana row before the vault is observed: no snapshot then reads a
-            // counterfeit's balance under a curated ticker, and the write cannot re-trigger the
-            // observation it precedes.
-            .onStart { vaultRepository.get(vaultId)?.let { repairCuratedSplCoins(it) } }
+            // Settle a drifted Solana row and a stale QBTC row before the vault is observed: no
+            // snapshot then reads a counterfeit's balance under a curated ticker or a balance at
+            // an address the chain no longer knows, and the writes cannot re-trigger the
+            // observation they precede.
+            .onStart {
+                vaultRepository.get(vaultId)?.let {
+                    repairCuratedSplCoins(it)
+                    repairQbtcCoins(it)
+                }
+            }
             .map { vault ->
                 val vaultCoins = vault.coins
 
@@ -354,12 +362,41 @@ constructor(
                 corrected
             }
 
+    /**
+     * Rewrites each QBTC row of [vault] whose address or key is not what its ML-DSA-65 key derives
+     * to, returning the vault's QBTC coins as they now stand.
+     *
+     * The address rule changed from RIPEMD160(SHA256(pubkey)) to SHA256(pubkey)[:20], and the row
+     * is written only at keygen, re-key and import. A vault stored before the change keeps its
+     * stale row otherwise: balances would be read at, and sends built from, an address the chain
+     * does not know for the vault's key. The row's id carries no address, so re-adding it REPLACEs
+     * the stored row, as the re-key path does. A vault without an ML-DSA-65 key has nothing to
+     * derive from and keeps its row until it re-keys.
+     *
+     * A vault without a stale row performs no writes, so this runs ahead of every load.
+     */
+    private suspend fun repairQbtcCoins(vault: Vault): List<Coin> {
+        val qbtcCoins = vault.coins.filter { it.chain == Chain.Qbtc }
+        val pubKey = vault.pubKeyMLDSA
+        if (qbtcCoins.isEmpty() || !isMldsa65PublicKey(pubKey)) return qbtcCoins
+        val address = QbtcHelper.deriveAddress(pubKey)
+        return qbtcCoins.map { coin ->
+            if (coin.address == address && coin.hexPublicKey == pubKey) return@map coin
+            val corrected = coin.copy(address = address, hexPublicKey = pubKey)
+            vaultRepository.addTokenToVault(vault.id, corrected)
+            corrected
+        }
+    }
+
     override fun loadAddress(vaultId: String, chain: Chain): Flow<Address> =
         flow {
                 val vault = getVault(vaultId)
                 val coins =
-                    if (chain == Chain.Solana) repairCuratedSplCoins(vault)
-                    else vault.coins.filter { it.chain == chain }
+                    when (chain) {
+                        Chain.Solana -> repairCuratedSplCoins(vault)
+                        Chain.Qbtc -> repairQbtcCoins(vault)
+                        else -> vault.coins.filter { it.chain == chain }
+                    }
 
                 var account =
                     chainAndTokensToAddressMapper.map(ChainAndTokens(chain, coins)) ?: return@flow
