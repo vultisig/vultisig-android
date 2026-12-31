@@ -39,8 +39,8 @@ object CustomRpcDefaultEndpoint {
 
     /**
      * Cosmos defaults resolved through [CosmosApiFactory]. `Qbtc` is included so the funnel keeps
-     * its default, even though it is excluded from the custom-RPC picker (Vultisig proxy, no
-     * real-node equivalent).
+     * its default, even though it is excluded from the custom-RPC picker (see
+     * [com.vultisig.wallet.data.models.CustomRpcSupportedChains]).
      */
     private val cosmos: Map<Chain, String> =
         mapOf(
