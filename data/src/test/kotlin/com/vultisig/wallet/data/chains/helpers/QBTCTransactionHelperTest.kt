@@ -109,7 +109,8 @@ class QBTCTransactionHelperTest {
     /**
      * vultisig-sdk#2603 `testdata/cross-encoder-golden/qbtc-msgsend.json`: a MsgSend SignDoc with
      * the `/cosmos.crypto.mldsa65.PubKey` type URL and sign mode 1000, pinned by two independent
-     * SDK encoders.
+     * SDK encoders. The SDK vector hashes to `d28c2d04…` under chain id `qbtc-1`; this interop
+     * branch signs for the test node's chain id `qbtc`, so the same inputs pin to a different hash.
      */
     @Test
     fun `MsgSend SignDoc matches the SDK cross-encoder golden vector`() {
@@ -133,7 +134,7 @@ class QBTCTransactionHelperTest {
             )
 
         assertEquals(
-            listOf("d28c2d04c2842a4232dab9d88be5c70b9fbf33a9130ef5ac1d849c4dd956ea0a"),
+            listOf("7655bd0d35dc1abbdd240142b252b97f92501a63e4ff839b3ac811fe04cc2ce3"),
             helper.getPreSignedImageHash(golden),
         )
     }

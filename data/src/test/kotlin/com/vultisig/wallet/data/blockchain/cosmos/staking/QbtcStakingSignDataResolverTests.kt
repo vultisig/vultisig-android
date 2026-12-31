@@ -1,6 +1,7 @@
 package com.vultisig.wallet.data.blockchain.cosmos.staking
 
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcNetworkConfig
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
 import java.math.BigInteger
 import java.util.Base64
@@ -61,7 +62,7 @@ class QbtcStakingSignDataResolverTests {
     @Test
     fun `delegate body matches the shared encoder and carries qbtc-1 chainId`() {
         val result = resolve(CosmosStakingPayload.Delegate(FX.VALIDATOR_A, amount = "100000000"))
-        assertEquals("qbtc-1", result.chainId)
+        assertEquals(QbtcNetworkConfig.CHAIN_ID, result.chainId)
         assertEquals(FX.ACCOUNT_NUMBER.toString(), result.accountNumber)
         val expectedBody =
             CosmosStakingHelper.buildTxBodyMulti(
