@@ -7,12 +7,14 @@ import com.vultisig.wallet.data.db.models.KeyShareEntity
 import com.vultisig.wallet.data.db.models.SignerEntity
 import com.vultisig.wallet.data.db.models.VaultEntity
 import com.vultisig.wallet.data.db.models.VaultWithKeySharesAndTokens
+import com.vultisig.wallet.data.crypto.QbtcHelper
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.ChainPublicKey
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.KeyShare
 import com.vultisig.wallet.data.models.Vault
 import com.vultisig.wallet.data.models.VaultId
+import com.vultisig.wallet.data.models.isMldsa65PublicKey
 import com.vultisig.wallet.data.passcode.KeyShareCipher
 import com.vultisig.wallet.data.passcode.KeyShareIdentity
 import com.vultisig.wallet.data.passcode.PasscodeDataKeySource
@@ -246,7 +248,7 @@ constructor(
 
     private suspend fun VaultWithKeySharesAndTokens.toVault(): Vault {
         val vault = this
-        return Vault(
+        val mapped = Vault(
             id = vault.vault.id,
             name = vault.vault.name,
             pubKeyECDSA = vault.vault.pubKeyEcdsa,
@@ -313,6 +315,36 @@ constructor(
                 },
             libType = vault.vault.libType,
         )
+        return mapped.withRepairedQbtcCoins()
+    }
+
+    /**
+     * Rewrites each QBTC row of this vault whose address or key is not what its ML-DSA-65 key
+     * derives to, and returns the vault with the corrected rows.
+     *
+     * The QBTC address rule changed from RIPEMD160(SHA256(pubkey)) to SHA256(pubkey)[:20], and a
+     * QBTC row is only written at keygen, re-key and import. A vault stored under the old rule
+     * would otherwise keep reading balances at, and building sends, stakes and votes from, an
+     * address the chain does not know for its key. Repairing here, on read, means every reader of
+     * the vault sees the corrected row whichever path it takes. The row's id carries no address,
+     * so re-inserting it REPLACEs the stored row, as the re-key path does. A vault without an
+     * ML-DSA-65 key has nothing to derive from and keeps its row until it re-keys. A vault without
+     * a stale row performs no write, so a flow observing the table settles after one re-emission.
+     */
+    private suspend fun Vault.withRepairedQbtcCoins(): Vault {
+        if (!isMldsa65PublicKey(pubKeyMLDSA) || coins.none { it.chain == Chain.Qbtc }) return this
+        val address = QbtcHelper.deriveAddress(pubKeyMLDSA)
+        val corrected =
+            coins
+                .filter {
+                    it.chain == Chain.Qbtc &&
+                        (it.address != address || it.hexPublicKey != pubKeyMLDSA)
+                }
+                .map { it.copy(address = address, hexPublicKey = pubKeyMLDSA) }
+        if (corrected.isEmpty()) return this
+        vaultDao.insertCoins(corrected.map { it.toCoinEntity(id) })
+        val correctedById = corrected.associateBy { it.id }
+        return copy(coins = coins.map { correctedById[it.id] ?: it })
     }
 
     private fun Vault.toVaultDb(): VaultWithKeySharesAndTokens {

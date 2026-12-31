@@ -2,6 +2,7 @@ package com.vultisig.wallet.data.repositories
 
 import com.vultisig.wallet.data.db.dao.VaultDao
 import com.vultisig.wallet.data.db.models.CoinEntity
+import com.vultisig.wallet.data.crypto.QbtcHelper
 import com.vultisig.wallet.data.db.models.KeyShareEntity
 import com.vultisig.wallet.data.db.models.VaultEntity
 import com.vultisig.wallet.data.db.models.VaultWithKeySharesAndTokens
@@ -67,6 +68,7 @@ internal class VaultRepositoryImplTest {
         name: String = "Test Vault",
         libType: SigningLibType = SigningLibType.GG20,
         coins: List<CoinEntity> = emptyList(),
+        pubKeyMldsa: String = "",
     ) =
         VaultWithKeySharesAndTokens(
             vault =
@@ -76,6 +78,7 @@ internal class VaultRepositoryImplTest {
                     localPartyID = "device-1",
                     pubKeyEcdsa = "ecdsa-$id",
                     pubKeyEddsa = "eddsa-$id",
+                    pubKeyMldsa = pubKeyMldsa,
                     hexChainCode = "chaincode-$id",
                     resharePrefix = "",
                     libType = libType,
@@ -100,6 +103,22 @@ internal class VaultRepositoryImplTest {
             address = "0xabc",
             hexPublicKey = "pub",
             name = "",
+        )
+
+    /** Returns a [CoinEntity] for native QBTC stored with [address] and [hexPublicKey]. */
+    private fun makeQbtcCoin(address: String, hexPublicKey: String, vaultId: String = "vault-1") =
+        CoinEntity(
+            id = "QBTC-QBTC",
+            vaultId = vaultId,
+            chain = "QBTC",
+            ticker = "QBTC",
+            decimals = 8,
+            logo = "qbtc",
+            priceProviderID = "",
+            contractAddress = "",
+            address = address,
+            hexPublicKey = hexPublicKey,
+            name = "Quantum Bitcoin",
         )
 
     /** Returns a [Coin] representing native ETH on Ethereum. */
@@ -150,6 +169,95 @@ internal class VaultRepositoryImplTest {
         assertNotNull(vault)
         assertEquals("vault-1", vault.id)
         assertEquals("Test Vault", vault.name)
+    }
+
+    // ---- QBTC row repair ----------------------------------------------------
+
+    /**
+     * A QBTC row written under the old RIPEMD160 address rule is rewritten from the vault's
+     * ML-DSA-65 key on read, so the caller and the table both see the current address.
+     */
+    @Test
+    fun `get rewrites a QBTC row stored under the old address rule`() = runTest {
+        coEvery { vaultDao.loadById("vault-1") } returns
+            makeVaultWithTokens(
+                pubKeyMldsa = MLDSA65_KEY,
+                coins = listOf(makeEthCoin(), makeQbtcCoin("qbtc1stale", MLDSA65_KEY)),
+            )
+        val written = slot<List<CoinEntity>>()
+        coEvery { vaultDao.insertCoins(capture(written)) } returns Unit
+
+        val vault = repository.get("vault-1")!!
+
+        val qbtc = vault.coins.single { it.chain == Chain.Qbtc }
+        assertEquals(QBTC_ADDRESS, qbtc.address)
+        assertEquals(MLDSA65_KEY, qbtc.hexPublicKey)
+        assertEquals("0xabc", vault.coins.single { it.chain == Chain.Ethereum }.address)
+        assertEquals(listOf("QBTC-QBTC"), written.captured.map { it.id })
+        assertEquals(QBTC_ADDRESS, written.captured.single().address)
+        assertEquals("vault-1", written.captured.single().vaultId)
+    }
+
+    /** The row the vault re-keyed from still carries the ML-DSA-44 key; it is rewritten too. */
+    @Test
+    fun `get rewrites a QBTC row left by the key the vault re-keyed from`() = runTest {
+        coEvery { vaultDao.loadById("vault-1") } returns
+            makeVaultWithTokens(
+                pubKeyMldsa = MLDSA65_KEY,
+                coins = listOf(makeQbtcCoin("qbtc1stale", MLDSA44_KEY)),
+            )
+
+        val vault = repository.get("vault-1")!!
+
+        assertEquals(QBTC_ADDRESS, vault.coins.single().address)
+        assertEquals(MLDSA65_KEY, vault.coins.single().hexPublicKey)
+        coVerify(exactly = 1) { vaultDao.insertCoins(any()) }
+    }
+
+    @Test
+    fun `get leaves a QBTC row that matches the vault's key untouched`() = runTest {
+        coEvery { vaultDao.loadById("vault-1") } returns
+            makeVaultWithTokens(
+                pubKeyMldsa = MLDSA65_KEY,
+                coins = listOf(makeQbtcCoin(QBTC_ADDRESS, MLDSA65_KEY)),
+            )
+
+        val vault = repository.get("vault-1")!!
+
+        assertEquals(QBTC_ADDRESS, vault.coins.single().address)
+        coVerify(exactly = 0) { vaultDao.insertCoins(any()) }
+    }
+
+    /** Nothing to derive from: the row stays until the vault re-keys, which rewrites it. */
+    @Test
+    fun `get leaves the QBTC row of a vault without an ML-DSA-65 key untouched`() = runTest {
+        coEvery { vaultDao.loadById("vault-1") } returns
+            makeVaultWithTokens(
+                pubKeyMldsa = MLDSA44_KEY,
+                coins = listOf(makeQbtcCoin("qbtc1stale", MLDSA44_KEY)),
+            )
+
+        val vault = repository.get("vault-1")!!
+
+        assertEquals("qbtc1stale", vault.coins.single().address)
+        coVerify(exactly = 0) { vaultDao.insertCoins(any()) }
+    }
+
+    /** The observed vault reads the corrected row from its first emission. */
+    @Test
+    fun `getAsFlow emits the corrected QBTC row`() = runTest {
+        every { vaultDao.loadByIdAsFlow("vault-1") } returns
+            flowOf(
+                makeVaultWithTokens(
+                    pubKeyMldsa = MLDSA65_KEY,
+                    coins = listOf(makeQbtcCoin("qbtc1stale", MLDSA65_KEY)),
+                )
+            )
+
+        val vault = repository.getAsFlow("vault-1").first()!!
+
+        assertEquals(QBTC_ADDRESS, vault.coins.single().address)
+        coVerify(exactly = 1) { vaultDao.insertCoins(any()) }
     }
 
     // ---- add ----------------------------------------------------------------
@@ -685,4 +793,10 @@ internal class VaultRepositoryImplTest {
             hexChainCode = "chaincode",
             localPartyID = "device-1",
         )
+
+    private companion object {
+        val MLDSA65_KEY = "ab".repeat(1952)
+        val MLDSA44_KEY = "cd".repeat(1312)
+        val QBTC_ADDRESS = QbtcHelper.deriveAddress(MLDSA65_KEY)
+    }
 }
