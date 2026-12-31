@@ -187,7 +187,7 @@ internal class VaultRepositoryImplTest {
         val written = slot<List<CoinEntity>>()
         coEvery { vaultDao.insertCoins(capture(written)) } returns Unit
 
-        val vault = repository.get("vault-1")!!
+        val vault = assertNotNull(repository.get("vault-1"))
 
         val qbtc = vault.coins.single { it.chain == Chain.Qbtc }
         assertEquals(QBTC_ADDRESS, qbtc.address)
@@ -207,7 +207,7 @@ internal class VaultRepositoryImplTest {
                 coins = listOf(makeQbtcCoin("qbtc1stale", MLDSA44_KEY)),
             )
 
-        val vault = repository.get("vault-1")!!
+        val vault = assertNotNull(repository.get("vault-1"))
 
         assertEquals(QBTC_ADDRESS, vault.coins.single().address)
         assertEquals(MLDSA65_KEY, vault.coins.single().hexPublicKey)
@@ -222,7 +222,7 @@ internal class VaultRepositoryImplTest {
                 coins = listOf(makeQbtcCoin(QBTC_ADDRESS, MLDSA65_KEY)),
             )
 
-        val vault = repository.get("vault-1")!!
+        val vault = assertNotNull(repository.get("vault-1"))
 
         assertEquals(QBTC_ADDRESS, vault.coins.single().address)
         coVerify(exactly = 0) { vaultDao.insertCoins(any()) }
@@ -237,7 +237,7 @@ internal class VaultRepositoryImplTest {
                 coins = listOf(makeQbtcCoin("qbtc1stale", MLDSA44_KEY)),
             )
 
-        val vault = repository.get("vault-1")!!
+        val vault = assertNotNull(repository.get("vault-1"))
 
         assertEquals("qbtc1stale", vault.coins.single().address)
         coVerify(exactly = 0) { vaultDao.insertCoins(any()) }
@@ -254,7 +254,7 @@ internal class VaultRepositoryImplTest {
                 )
             )
 
-        val vault = repository.getAsFlow("vault-1").first()!!
+        val vault = assertNotNull(repository.getAsFlow("vault-1").first())
 
         assertEquals(QBTC_ADDRESS, vault.coins.single().address)
         coVerify(exactly = 1) { vaultDao.insertCoins(any()) }
