@@ -39,6 +39,23 @@ class LoadClaimableQbtcUtxosUseCaseTest {
         assertEquals(0, utxos.fetchCalls)
     }
 
+    /** P2TR parses fine but its Hash160 can't be recovered from the signing key, so it is blocked. */
+    @Test
+    fun `non-claimable btc address type blocks before any network call`() = runTest {
+        val chain = FakeChainService()
+        val utxos = FakeUtxosService(listOf(utxo()))
+        val result =
+            useCase(chain, utxos)
+                .invoke("bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297")
+
+        assertTrue(
+            (result as QbtcClaimLoadResult.Blocked).reason
+                is QbtcClaimBlockedReason.UnsupportedBtcAddress
+        )
+        assertEquals(0, chain.disabledCalls)
+        assertEquals(0, utxos.fetchCalls)
+    }
+
     @Test
     fun `kill switch closed blocks the claim`() = runTest {
         val result =
