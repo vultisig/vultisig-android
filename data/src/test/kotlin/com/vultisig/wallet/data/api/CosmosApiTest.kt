@@ -263,6 +263,23 @@ class CosmosApiTest {
         assertEquals(2, requests.get())
     }
 
+    @Test
+    fun `getMinimumGasPrice reads the node config endpoint`() = runTest {
+        val api =
+            cosmosApi(
+                MockEngine { request ->
+                    assertEquals("/cosmos/base/node/v1beta1/config", request.url.encodedPath)
+                    respond(
+                        content = """{"minimum_gas_price":"0.0025qbtc"}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders,
+                    )
+                }
+            )
+
+        assertEquals("0.0025qbtc", api.getMinimumGasPrice())
+    }
+
     private fun cosmosApi(
         engine: MockEngine,
         balanceCache: CosmosBalanceCache = CosmosBalanceCache(TestTimeSource()),

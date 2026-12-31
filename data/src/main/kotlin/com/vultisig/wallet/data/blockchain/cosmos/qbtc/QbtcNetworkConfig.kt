@@ -6,7 +6,7 @@ package com.vultisig.wallet.data.blockchain.cosmos.qbtc
  */
 object QbtcNetworkConfig {
     /** Cosmos chain id, signed into every QBTC transaction and hashed into the claim message. */
-    const val CHAIN_ID = "qbtc"
+    const val CHAIN_ID = "qbtc-1"
 
     /** QBTC REST (LCD) base URL, pointed straight at the interop test node. */
     const val REST_URL = "http://162.19.103.68:1317"

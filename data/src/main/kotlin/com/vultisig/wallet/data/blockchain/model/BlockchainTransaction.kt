@@ -18,6 +18,7 @@ data class Transfer(
     override val amount: BigInteger,
     override val to: String,
     val memo: String? = null,
+    val isDeposit: Boolean = false,
 ) : BlockchainTransaction
 
 data class Swap(

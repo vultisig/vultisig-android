@@ -73,6 +73,9 @@ interface CosmosApi {
      */
     suspend fun simulate(txBytes: String): Long?
 
+    /** Node-configured minimum gas prices, in fee-denom base units per gas. */
+    suspend fun getMinimumGasPrice(): String?
+
     suspend fun getWasmTokenBalance(address: String, contractAddress: String): CosmosBalance
 
     /**
@@ -282,6 +285,14 @@ internal class CosmosApiImp(
             null
         }
     }
+
+    override suspend fun getMinimumGasPrice(): String? =
+        httpClient
+            .get("$rpcEndpoint/cosmos/base/node/v1beta1/config")
+            .bodyOrThrow<JsonObject>()["minimum_gas_price"]
+            ?.jsonPrimitive
+            ?.takeIf { it.isString }
+            ?.content
 
     /**
      * Issues a CosmWasm smart query — a base64-encoded JSON [queryJson] against

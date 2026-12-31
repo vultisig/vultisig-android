@@ -3,6 +3,7 @@ package com.vultisig.wallet.data.repositories
 import com.vultisig.wallet.data.api.BittensorApi
 import com.vultisig.wallet.data.api.BlockChairApi
 import com.vultisig.wallet.data.api.CardanoApi
+import com.vultisig.wallet.data.api.CosmosApi
 import com.vultisig.wallet.data.api.CosmosApiFactory
 import com.vultisig.wallet.data.api.DashApi
 import com.vultisig.wallet.data.api.EvmApi
@@ -27,6 +28,7 @@ import com.vultisig.wallet.data.api.models.BlockChairAddress
 import com.vultisig.wallet.data.api.models.BlockChairInfo
 import com.vultisig.wallet.data.api.models.BlockChairUtxoInfo
 import com.vultisig.wallet.data.api.models.ZkGasFee
+import com.vultisig.wallet.data.api.models.cosmos.THORChainAccountValue
 import com.vultisig.wallet.data.blockchain.FeeService
 import com.vultisig.wallet.data.blockchain.FeeServiceComposite
 import com.vultisig.wallet.data.blockchain.ethereum.ZkFeeService
@@ -68,8 +70,64 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import vultisig.keysign.v1.SuiCoin
+import vultisig.keysign.v1.TransactionType
 
 internal class BlockChainSpecificRepositoryImplTest {
+
+    @Test
+    fun `QBTC native send relays the quoted fee and matching gas limit`() = runTest {
+        val coin =
+            Coin(
+                chain = Chain.Qbtc,
+                ticker = "QBTC",
+                logo = "",
+                address = "qbtc1sender",
+                decimal = 8,
+                hexPublicKey = "pub",
+                priceProviderID = "",
+                contractAddress = "",
+                isNativeToken = true,
+            )
+        val api = mockk<CosmosApi>()
+        coEvery { api.getAccountNumber(coin.address) } returns
+            THORChainAccountValue(address = coin.address, accountNumber = "7", sequence = "3")
+        val repository =
+            repository(
+                cosmosApiFactory =
+                    object : CosmosApiFactory {
+                        override fun createCosmosApi(chain: Chain): CosmosApi = api
+                    }
+            )
+
+        val result =
+            repository.getSpecific(
+                chain = Chain.Qbtc,
+                address = coin.address,
+                token = coin,
+                gasFee = TokenValue(BigInteger("750"), coin),
+                isSwap = false,
+                isMaxAmountEnabled = true,
+                isDeposit = false,
+            )
+        val specific = result.blockChainSpecific as BlockChainSpecific.Cosmos
+        assertEquals(BigInteger("750"), specific.gas)
+        assertEquals(BigInteger("300000"), specific.gasLimit)
+
+        val ibcResult =
+            repository.getSpecific(
+                chain = Chain.Qbtc,
+                address = coin.address,
+                token = coin,
+                gasFee = TokenValue(BigInteger("7500"), coin),
+                isSwap = false,
+                isMaxAmountEnabled = false,
+                isDeposit = true,
+                transactionType = TransactionType.TRANSACTION_TYPE_IBC_TRANSFER,
+            )
+        val ibcSpecific = ibcResult.blockChainSpecific as BlockChainSpecific.Cosmos
+        assertEquals(BigInteger("7500"), ibcSpecific.gas)
+        assertEquals(null, ibcSpecific.gasLimit)
+    }
 
     @Test
     fun `native EVM estimation uses destination address in returned dto`() = runTest {
@@ -1678,6 +1736,7 @@ internal class BlockChainSpecificRepositoryImplTest {
 
     private fun repository(
         evmApi: EvmApi = mockk<EvmApi>(relaxed = true),
+        cosmosApiFactory: CosmosApiFactory = mockk<CosmosApiFactory>(relaxed = true),
         evmFeeService: FeeService = NoOpFeeService,
         suiApi: SuiApi = mockk<SuiApi>(relaxed = true),
         suiFeeService: FeeService = NoOpFeeService,
@@ -1706,7 +1765,7 @@ internal class BlockChainSpecificRepositoryImplTest {
             mayaChainApi = mockk<MayaChainApi>(relaxed = true),
             evmApiFactory = evmApiFactory,
             solanaApi = solanaApi,
-            cosmosApiFactory = mockk<CosmosApiFactory>(relaxed = true),
+            cosmosApiFactory = cosmosApiFactory,
             blockChairApi = blockChairApi,
             dashApi = dashApi,
             zcashApi = zcashApi,

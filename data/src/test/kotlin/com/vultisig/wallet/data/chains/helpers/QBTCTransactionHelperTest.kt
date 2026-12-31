@@ -133,7 +133,7 @@ class QBTCTransactionHelperTest {
             )
 
         assertEquals(
-            listOf("7655bd0d35dc1abbdd240142b252b97f92501a63e4ff839b3ac811fe04cc2ce3"),
+            listOf("d28c2d04c2842a4232dab9d88be5c70b9fbf33a9130ef5ac1d849c4dd956ea0a"),
             helper.getPreSignedImageHash(golden),
         )
     }
