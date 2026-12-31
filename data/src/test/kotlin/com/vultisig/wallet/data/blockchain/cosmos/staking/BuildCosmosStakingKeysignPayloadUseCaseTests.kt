@@ -1,6 +1,7 @@
 package com.vultisig.wallet.data.blockchain.cosmos.staking
 
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcNetworkConfig
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.SigningLibType
 import com.vultisig.wallet.data.models.payload.BlockChainSpecific
@@ -197,7 +198,7 @@ class BuildCosmosStakingKeysignPayloadUseCaseTests {
             )
 
         val signDirect = assertNotNull(result.signDirect)
-        assertEquals("qbtc-1", signDirect.chainId)
+        assertEquals(QbtcNetworkConfig.CHAIN_ID, signDirect.chainId)
         // The AuthInfo must carry the ML-DSA pubkey `Any` and the QBTC base gas/fee — proving the
         // use case dispatched to `resolveMLDSA`, not the secp256k1 `resolve` (which would have
         // rejected the 1952-byte key).

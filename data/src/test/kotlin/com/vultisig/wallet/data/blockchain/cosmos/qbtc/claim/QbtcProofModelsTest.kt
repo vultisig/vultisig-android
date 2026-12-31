@@ -45,7 +45,7 @@ class QbtcProofModelsTest {
         )
         assertEquals("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", request.bitcoinAddress)
         assertTrue(request.broadcast)
-        assertEquals("qbtc-1", request.chainId)
+        assertEquals(QbtcNetworkConfig.CHAIN_ID, request.chainId)
         assertEquals(listOf(ClaimProofUtxoRef("aa".repeat(32), 0)), request.utxos)
     }
 

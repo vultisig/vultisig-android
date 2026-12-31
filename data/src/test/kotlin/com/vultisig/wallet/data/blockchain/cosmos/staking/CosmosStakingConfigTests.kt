@@ -1,6 +1,7 @@
 package com.vultisig.wallet.data.blockchain.cosmos.staking
 
 import com.vultisig.wallet.data.models.Chain
+import com.vultisig.wallet.data.blockchain.cosmos.qbtc.QbtcNetworkConfig
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -51,7 +52,7 @@ class CosmosStakingConfigTests {
     @Test
     fun `QBTC entry matches pinned values`() {
         val entry = CosmosStakingConfig.entryFor(Chain.Qbtc)
-        assertEquals("qbtc-1", entry.chainId)
+        assertEquals(QbtcNetworkConfig.CHAIN_ID, entry.chainId)
         // `qbtc` is lowercase and NOT a micro-denom (8 decimals) — verified on the live
         // qbtc-testnet LCD `staking/params.bond_denom`.
         assertEquals("qbtc", entry.bondDenom)

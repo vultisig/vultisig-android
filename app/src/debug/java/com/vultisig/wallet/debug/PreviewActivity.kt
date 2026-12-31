@@ -4046,7 +4046,8 @@ private fun QbtcClaimMaturingPreview() {
                             qbtcAmount = "0.25 QBTC",
                             btcAmount = "0.25 BTC",
                         ),
-                    )
+                    ),
+                minConfirmations = 144,
             ),
         isFastVault = true,
         onBackClick = {},
