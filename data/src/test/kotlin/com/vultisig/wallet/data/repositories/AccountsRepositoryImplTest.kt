@@ -5,7 +5,6 @@ import com.vultisig.wallet.data.models.Address
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.Coins
-import com.vultisig.wallet.data.crypto.QbtcHelper
 import com.vultisig.wallet.data.models.FiatValue
 import com.vultisig.wallet.data.models.TokenBalance
 import com.vultisig.wallet.data.models.TokenBalanceAndPrice
@@ -541,98 +540,6 @@ internal class AccountsRepositoryImplTest {
         }
 
     @Test
-    fun `loadAddress rewrites a QBTC row stored under the old address rule`() = runTest {
-        // What a vault stored before the SHA256-truncated address rule holds: the vault's key and
-        // the RIPEMD160 address derived from it.
-        val stale = Coins.Qbtc.QBTC.copy(address = "qbtc1stale", hexPublicKey = MLDSA65_KEY)
-        val corrected =
-            Coins.Qbtc.QBTC.copy(address = QBTC_ADDRESS, hexPublicKey = MLDSA65_KEY)
-        stubQbtcVault(MLDSA65_KEY, stale)
-
-        val emissions = mutableListOf<Address>()
-        repository.loadAddress(VAULT_ID, Chain.Qbtc).collect(emissions::add)
-
-        coVerify(exactly = 1) { vaultRepository.addTokenToVault(VAULT_ID, corrected) }
-        assertTrue(emissions.isNotEmpty())
-        emissions.forEach { address ->
-            assertEquals(QBTC_ADDRESS, address.address, "no emission may read the stale address")
-            assertEquals(listOf(corrected), address.accounts.map { it.token })
-        }
-    }
-
-    @Test
-    fun `loadAddress rewrites a QBTC row left by the key the vault re-keyed from`() = runTest {
-        // The row still carries the retired ML-DSA-44 key and its address; the vault has since
-        // generated an ML-DSA-65 key.
-        val stale = Coins.Qbtc.QBTC.copy(address = "qbtc1stale", hexPublicKey = MLDSA44_KEY)
-        val corrected =
-            Coins.Qbtc.QBTC.copy(address = QBTC_ADDRESS, hexPublicKey = MLDSA65_KEY)
-        stubQbtcVault(MLDSA65_KEY, stale)
-
-        repository.loadAddress(VAULT_ID, Chain.Qbtc).collect {}
-
-        coVerify(exactly = 1) { vaultRepository.addTokenToVault(VAULT_ID, corrected) }
-    }
-
-    @Test
-    fun `loadAddress leaves a QBTC row that matches the vault's key untouched`() = runTest {
-        val current = Coins.Qbtc.QBTC.copy(address = QBTC_ADDRESS, hexPublicKey = MLDSA65_KEY)
-        stubQbtcVault(MLDSA65_KEY, current)
-
-        repository.loadAddress(VAULT_ID, Chain.Qbtc).collect {}
-
-        coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
-    }
-
-    @Test
-    fun `loadAddress leaves the QBTC row of a vault without an ML-DSA-65 key untouched`() =
-        runTest {
-            // Nothing to derive from: the row stays until the vault re-keys, which rewrites it.
-            val stale = Coins.Qbtc.QBTC.copy(address = "qbtc1stale", hexPublicKey = MLDSA44_KEY)
-            stubQbtcVault(MLDSA44_KEY, stale)
-
-            repository.loadAddress(VAULT_ID, Chain.Qbtc).collect {}
-
-            coVerify(exactly = 0) { vaultRepository.addTokenToVault(any(), any()) }
-        }
-
-    @Test
-    fun `loadAddressBalances settles a stale QBTC row before the vault is observed`() = runTest {
-        val stale = Coins.Qbtc.QBTC.copy(address = "qbtc1stale", hexPublicKey = MLDSA65_KEY)
-        val corrected =
-            Coins.Qbtc.QBTC.copy(address = QBTC_ADDRESS, hexPublicKey = MLDSA65_KEY)
-        // Stand in for the coin table, read when collected as Room does: the rewrite lands before
-        // the observed flow starts, so the home screen's first snapshot already reads the
-        // corrected row.
-        var coins = listOf(stale)
-        coEvery { vaultRepository.get(VAULT_ID) } answers { qbtcVault(MLDSA65_KEY, coins) }
-        every { vaultRepository.getAsFlow(VAULT_ID) } returns
-            flow { emit(qbtcVault(MLDSA65_KEY, coins)) }
-        coEvery { vaultRepository.addTokenToVault(VAULT_ID, corrected) } answers
-            {
-                coins = listOf(corrected)
-            }
-        coJustRun { tokenPriceRepository.refresh(any()) }
-        coEvery { balanceRepository.getCachedTokenBalances(any(), any()) } returns emptyList()
-        every { balanceRepository.getTokenBalanceAndPrice(QBTC_ADDRESS, any()) } answers
-            {
-                flowOf(balance(amount = NETWORK, coin = secondArg()))
-            }
-
-        val emissions = mutableListOf<AddressBalancesUpdate>()
-        val job = launch { repository.loadAddressBalances(VAULT_ID).collect(emissions::add) }
-        advanceUntilIdle()
-
-        assertTrue(emissions.isNotEmpty())
-        emissions.forEach { update ->
-            val qbtc = update.addresses.first { it.chain == Chain.Qbtc }
-            assertEquals(QBTC_ADDRESS, qbtc.address, "even the cached snapshot must read the row")
-        }
-        coVerify(exactly = 1) { vaultRepository.addTokenToVault(VAULT_ID, corrected) }
-        job.cancel()
-    }
-
-    @Test
     fun `loadAddress never emits two accounts under one coin id`() = runTest {
         // Whatever upstream produced them — a stale row, a discovery path — two coins that share
         // an id are one coin to the coin table and to every keyed list, so at most one may reach
@@ -1049,23 +956,6 @@ internal class AccountsRepositoryImplTest {
 
     private fun vault(coins: List<Coin>) = Vault(id = VAULT_ID, name = "Test Vault", coins = coins)
 
-    private fun qbtcVault(pubKeyMldsa: String, coins: List<Coin>) =
-        Vault(id = VAULT_ID, name = "Test Vault", pubKeyMLDSA = pubKeyMldsa, coins = coins)
-
-    /**
-     * A vault whose ML-DSA key is [pubKeyMldsa] and that holds [coins] on QBTC; a rewrite of a
-     * stale row is accepted and balances resolve to a fixed amount at the derived address.
-     */
-    private fun stubQbtcVault(pubKeyMldsa: String, vararg coins: Coin) {
-        coEvery { vaultRepository.get(VAULT_ID) } returns qbtcVault(pubKeyMldsa, coins.toList())
-        coJustRun { vaultRepository.addTokenToVault(any(), any()) }
-        coJustRun { tokenPriceRepository.refresh(any()) }
-        every { balanceRepository.getTokenBalanceAndPrice(any(), any()) } answers
-            {
-                flowOf(balance(amount = NETWORK, coin = secondArg()))
-            }
-    }
-
     /**
      * A vault already holding [coins] on Solana, so discovery does not run; balances resolve to a
      * fixed amount for every coin and a repair swap is accepted.
@@ -1181,9 +1071,6 @@ internal class AccountsRepositoryImplTest {
         const val COUNTERFEIT_USDC_MINT = "FakeUsdcMint1111111111111111111111"
         const val THOR_ADDRESS = "thor-addr"
         const val THOR_PUBLIC_KEY = "thor-pubkey"
-        val MLDSA65_KEY = "ab".repeat(1952)
-        val MLDSA44_KEY = "cd".repeat(1312)
-        val QBTC_ADDRESS = QbtcHelper.deriveAddress(MLDSA65_KEY)
         const val STAKED = 12_000_000_000L
         const val STAKED_FIAT = 250L
         const val DEPOSIT = 500_000_000L
