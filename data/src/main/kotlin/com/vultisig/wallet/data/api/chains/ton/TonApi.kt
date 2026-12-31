@@ -1,18 +1,20 @@
 package com.vultisig.wallet.data.api.chains.ton
 
 import com.vultisig.wallet.data.crypto.ton.TonBocParser
+import com.vultisig.wallet.data.utils.NetworkException
 import com.vultisig.wallet.data.utils.bodyOrThrow
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLPathPart
 import java.math.BigInteger
 import java.util.Base64
 import javax.inject.Inject
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.contentOrNull
 import wallet.core.jni.TONAddressConverter
 
 /** Display metadata for a jetton, resolved from its master contract. */
@@ -63,6 +65,15 @@ interface TonApi {
     suspend fun getWalletState(address: String): String
 
     suspend fun getJettonWallet(address: String, contract: String): JettonWalletsJson
+
+    /** TonAPI's jetton balance listings for this owner. */
+    suspend fun getAccountJettons(ownerAddress: String): List<TonApiJettonBalanceJson>
+
+    /** TonAPI's display metadata for the owner's wallet for this jetton, if indexed. */
+    suspend fun getAccountJetton(
+        ownerAddress: String,
+        masterAddress: String,
+    ): TonApiJettonBalanceJson?
 
     /**
      * Resolve the jetton master address for a given jetton wallet contract. Returns `null` when the
@@ -175,6 +186,42 @@ internal class TonApiImpl @Inject constructor(private val http: HttpClient) : To
             }
             .bodyOrThrow<JettonWalletsJson>()
 
+    override suspend fun getAccountJettons(ownerAddress: String): List<TonApiJettonBalanceJson> {
+        val url = "$TONAPI_URL/v2/accounts/${ownerAddress.encodeURLPathPart()}/jettons"
+        val firstPage =
+            http
+                .get(url) { parameter("limit", TONAPI_JETTON_PAGE_SIZE) }
+                .bodyOrThrow<TonApiJettonBalancesJson>()
+                .balances
+        if (firstPage.size < TONAPI_JETTON_PAGE_SIZE) return firstPage
+
+        // TonAPI caps each response at 1000. Keep the previous discovery limit of 2000.
+        val nextPage =
+            http
+                .get(url) {
+                    parameter("limit", TONAPI_JETTON_PAGE_SIZE)
+                    parameter("offset", TONAPI_JETTON_PAGE_SIZE)
+                }
+                .bodyOrThrow<TonApiJettonBalancesJson>()
+                .balances
+        return firstPage + nextPage
+    }
+
+    override suspend fun getAccountJetton(
+        ownerAddress: String,
+        masterAddress: String,
+    ): TonApiJettonBalanceJson? {
+        val owner = ownerAddress.encodeURLPathPart()
+        val master = masterAddress.encodeURLPathPart()
+        return try {
+            http
+                .get("$TONAPI_URL/v2/accounts/$owner/jettons/$master")
+                .bodyOrThrow<TonApiJettonBalanceJson>()
+        } catch (e: NetworkException) {
+            if (e.httpStatusCode == HttpStatusCode.NotFound.value) null else throw e
+        }
+    }
+
     override suspend fun getJettonMasterAddress(jettonWalletAddress: String): String? =
         http
             .get("$BASE_URL/v3/jetton/wallets") {
@@ -213,7 +260,7 @@ internal class TonApiImpl @Inject constructor(private val http: HttpClient) : To
         // guess would let a token be shown at the wrong scale.
         val rawDecimals =
             content?.decimals?.takeIf { it.isNotBlank() }
-                ?: info?.extra?.decimals?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: info?.extra?.decimals.decimalsText()
         val decimals =
             if (rawDecimals == null) DEFAULT_JETTON_DECIMALS
             else rawDecimals.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return null
@@ -334,6 +381,8 @@ internal class TonApiImpl @Inject constructor(private val http: HttpClient) : To
         // Bounds the settlement-scan pages (newest-first) so the genuine refund/fill transfer is
         // resolved deterministically rather than depending on toncenter's default page size.
         const val SETTLEMENT_PAGE_LIMIT = 100
+        const val TONAPI_URL = "https://tonapi.io"
+        const val TONAPI_JETTON_PAGE_SIZE = 1000
     }
 }
 

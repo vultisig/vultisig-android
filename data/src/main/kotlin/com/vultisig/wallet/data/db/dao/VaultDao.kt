@@ -47,6 +47,16 @@ interface VaultDao {
     @Query("SELECT coinId FROM disabledCoin WHERE vaultId = :vaultId")
     suspend fun loadDisabledCoinIds(vaultId: VaultId): List<String>
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM disabledCoin WHERE vaultId = :vaultId " +
+            "AND (coinId = :coinId OR coinId = :oldCoinId))"
+    )
+    suspend fun isRefreshTokenDisabled(
+        vaultId: VaultId,
+        coinId: String,
+        oldCoinId: String?,
+    ): Boolean
+
     /**
      * The keyshares that still need converting when the passcode is set or removed, matched on the
      * marker their ciphertext carries.
@@ -121,6 +131,14 @@ interface VaultDao {
     suspend fun replaceToken(vaultId: String, oldTokenId: String, coin: CoinEntity) {
         deleteTokenFromVault(vaultId, oldTokenId)
         enableCoins(listOf(coin))
+    }
+
+    @Transaction
+    suspend fun saveRefreshedToken(coin: CoinEntity, oldCoinId: String?) {
+        // The user can disable the token while the refresh is waiting on the network.
+        if (isRefreshTokenDisabled(coin.vaultId, coin.id, oldCoinId)) return
+        oldCoinId?.let { deleteTokenFromVault(coin.vaultId, it) }
+        insertCoins(listOf(coin))
     }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

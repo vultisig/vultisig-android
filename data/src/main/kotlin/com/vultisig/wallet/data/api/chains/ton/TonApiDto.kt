@@ -4,7 +4,10 @@ import java.math.BigInteger
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 @Serializable
 internal data class TonAddressInfoResponseJson(
@@ -117,7 +120,43 @@ data class JettonWalletJson(
     @SerialName("address") val address: String,
     @SerialName("jetton") val jetton: String,
     @SerialName("balance") val balance: String,
+    @SerialName("owner") val owner: String? = null,
 )
+
+@Serializable
+internal data class TonApiJettonBalancesJson(val balances: List<TonApiJettonBalanceJson>)
+
+@Serializable
+data class TonApiJettonBalanceJson(
+    val balance: String,
+    val jetton: TonApiJettonPreviewJson,
+    @SerialName("wallet_address") val walletAddress: TonApiAccountAddressJson,
+)
+
+@Serializable data class TonApiAccountAddressJson(val address: String)
+
+@Serializable
+data class TonApiJettonPreviewJson(
+    val address: String,
+    val symbol: String? = null,
+    val name: String? = null,
+    val image: String? = null,
+    val verification: String? = null,
+    val decimals: JsonElement? = null,
+    @SerialName("scaled_ui") val scaledUi: JsonElement? = null,
+) {
+    internal val ticker: String?
+        get() = symbol?.trim()?.takeIf { it.isNotEmpty() }
+
+    internal val rawUnitDecimals: Int?
+        get() = decimals.decimalsText()?.toIntOrNull()?.takeIf { it in 0..255 }
+
+    internal val usesScaledUi: Boolean
+        get() = scaledUi != null && scaledUi != JsonNull
+
+    internal val isWhitelisted: Boolean
+        get() = verification == "whitelist"
+}
 
 @Serializable data class AddressEntryJson(@SerialName("user_friendly") val userFriendly: String)
 
@@ -148,10 +187,23 @@ data class JettonTokenInfoJson(
 
 @Serializable
 data class JettonTokenInfoExtraJson(
-    // A string today, like `jetton_content.decimals`; read as a primitive so a number doesn't fail
-    // the whole response.
-    @SerialName("decimals") val decimals: JsonPrimitive? = null
+    // A string today, like `jetton_content.decimals`. Read as any JSON value so a number, or an
+    // object the schema doesn't rule out, can't fail the whole response; see [decimalsText].
+    @SerialName("decimals") val decimals: JsonElement? = null
 )
+
+/**
+ * A loosely typed `decimals` value as text: the content of a string or number, and null when it is
+ * missing, JSON `null` or blank. An object or array comes back as its raw JSON, which no decimals
+ * parser accepts, so the caller reads it as published but unreadable rather than as absent.
+ */
+internal fun JsonElement?.decimalsText(): String? =
+    when (this) {
+        null,
+        JsonNull -> null
+        is JsonPrimitive -> contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        else -> toString()
+    }
 
 @Serializable
 data class JettonMasterJson(

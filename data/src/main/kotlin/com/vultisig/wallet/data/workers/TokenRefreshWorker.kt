@@ -122,7 +122,7 @@ constructor(
                 // Atomic swap: a mid-way failure must never drop the token, and a same-id
                 // correction (only contractAddress/decimal drifted) must not have its refreshed
                 // row deleted after being re-inserted.
-                vaultRepository.replaceTokenInVault(vault.id, existing, refreshToken)
+                vaultRepository.saveRefreshedToken(vault.id, refreshToken, oldToken = existing)
             }
             return
         }
@@ -132,9 +132,7 @@ constructor(
                 enabledCoin.contractAddress == refreshToken.contractAddress
             }
 
-        withSameContractCoin?.let { vaultRepository.deleteTokenFromVault(vault.id, it) }
-
-        vaultRepository.addTokenToVault(vault.id, refreshToken)
+        vaultRepository.saveRefreshedToken(vault.id, refreshToken, oldToken = withSameContractCoin)
     }
 
     // True when a persisted coin's curated identity (case-sensitive ticker, contractAddress casing,

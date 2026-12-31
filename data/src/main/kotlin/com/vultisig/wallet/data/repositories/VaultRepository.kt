@@ -87,6 +87,8 @@ interface VaultRepository {
 
     suspend fun addTokenToVault(vaultId: VaultId, token: Coin)
 
+    suspend fun saveRefreshedToken(vaultId: VaultId, token: Coin, oldToken: Coin?)
+
     suspend fun replaceTokenInVault(vaultId: VaultId, oldToken: Coin, newToken: Coin)
 }
 
@@ -176,6 +178,10 @@ constructor(
 
     override suspend fun addTokenToVault(vaultId: String, token: Coin) {
         vaultDao.enableCoins(listOf(token.toCoinEntity(vaultId)))
+    }
+
+    override suspend fun saveRefreshedToken(vaultId: VaultId, token: Coin, oldToken: Coin?) {
+        vaultDao.saveRefreshedToken(token.toCoinEntity(vaultId), oldToken?.id)
     }
 
     override suspend fun replaceTokenInVault(vaultId: String, oldToken: Coin, newToken: Coin) {

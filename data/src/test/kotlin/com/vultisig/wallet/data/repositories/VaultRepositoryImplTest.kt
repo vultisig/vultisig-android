@@ -317,6 +317,30 @@ internal class VaultRepositoryImplTest {
         assertEquals(setOf(Chain.Ethereum), chains)
     }
 
+    @Test
+    fun `refresh skips writes when either token identity is disabled at save time`() = runTest {
+        val oldToken = ethCoin().copy(ticker = "OLD")
+        val token = ethCoin()
+        val dao =
+            object : VaultDao by vaultDao {
+                override suspend fun saveRefreshedToken(coin: CoinEntity, oldCoinId: String?) {
+                    super<VaultDao>.saveRefreshedToken(coin, oldCoinId)
+                }
+            }
+        val refreshRepository = VaultRepositoryImpl(dao, tokenRepository, keyShareCipher, passcode)
+        coEvery { vaultDao.isRefreshTokenDisabled("vault-1", token.id, oldToken.id) } returns true
+        coEvery { vaultDao.isRefreshTokenDisabled("vault-1", token.id, null) } returns true
+
+        refreshRepository.saveRefreshedToken("vault-1", token, oldToken)
+        refreshRepository.saveRefreshedToken("vault-1", token, oldToken = null)
+
+        coVerify { vaultDao.isRefreshTokenDisabled("vault-1", token.id, oldToken.id) }
+        coVerify { vaultDao.isRefreshTokenDisabled("vault-1", token.id, null) }
+        coVerify(exactly = 0) { vaultDao.insertCoins(any()) }
+        coVerify(exactly = 0) { vaultDao.deleteTokenFromVault(any(), any()) }
+        coVerify(exactly = 0) { vaultDao.deleteFromDisabledCoin(any(), any()) }
+    }
+
     // ---- addTokenToVault ----------------------------------------------------
 
     /** Verifies [addTokenToVault] delegates to the DAO's enableCoins method. */

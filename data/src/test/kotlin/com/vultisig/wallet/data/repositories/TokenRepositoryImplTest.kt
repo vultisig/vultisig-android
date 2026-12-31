@@ -8,6 +8,7 @@ import com.vultisig.wallet.data.api.ThorChainApi
 import com.vultisig.wallet.data.api.models.CustomTokenResponse
 import com.vultisig.wallet.data.api.models.DenomMetadata
 import com.vultisig.wallet.data.api.models.cosmos.CosmosBalance
+import com.vultisig.wallet.data.db.dao.VaultDao
 import com.vultisig.wallet.data.models.Chain
 import com.vultisig.wallet.data.models.Coin
 import com.vultisig.wallet.data.models.Coins
@@ -16,6 +17,7 @@ import com.vultisig.wallet.data.usecases.CardanoTokenFinder
 import com.vultisig.wallet.data.usecases.CosmosBankCoinFinder
 import com.vultisig.wallet.data.usecases.EvmCoinFinder
 import com.vultisig.wallet.data.usecases.RippleTokenFinder
+import com.vultisig.wallet.data.usecases.TonJettonFinder
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -296,6 +298,86 @@ internal class TokenRepositoryImplTest {
     }
 
     @Test
+    fun `getTokensWithBalance for Ton delegates to the jetton finder`() = runTest {
+        val tonJettonFinder: TonJettonFinder = mockk()
+        coEvery { tonJettonFinder.find(TON_ADDRESS, emptyList(), emptySet()) } returns
+            listOf(Coins.Ton.NOT)
+
+        val coins =
+            newRepository(tonJettonFinder = tonJettonFinder)
+                .getTokensWithBalance(Chain.Ton, TON_ADDRESS)
+
+        assertEquals(listOf(Coins.Ton.NOT), coins)
+    }
+
+    // A jetton added by hand keeps the spelling that was pasted, and TON coin ids include it. The
+    // finder gets the saved spellings and the turned-off ids, so a held jetton comes back under the
+    // id it was saved or turned off with.
+    @Test
+    fun `getRefreshTokens for Ton passes the vault's saved contracts and turned-off ids to the finder`() =
+        runTest {
+            val savedJetton = "UQBARQjzu8ZnTzJJMXlDqrnaZ-CH_nrV2XbzL28l6-p8xIf4"
+            val vault =
+                Vault(
+                    id = "vault-1",
+                    name = "Main",
+                    coins =
+                        listOf(
+                            Coins.Ton.TON,
+                            Coins.Ton.USDT,
+                            Coins.Ton.USDT.copy(ticker = "GTA", contractAddress = savedJetton),
+                            Coins.Ethereum.DAI,
+                        ),
+                )
+            val tonJettonFinder: TonJettonFinder = mockk()
+            coEvery { tonJettonFinder.find(TON_ADDRESS, any(), any()) } returns
+                listOf(Coins.Ton.USDT)
+            val addresses: ChainAccountAddressRepository = mockk()
+            coEvery { addresses.getAddress(Chain.Ton, vault) } returns (TON_ADDRESS to "pub")
+            val turnedOff = "WAT-Ton-UQCEqz2x3-Ub_EO4Y5798NNoqKw1tP_tJ6b9y-X0C4uvs5ua"
+            val vaultDao: VaultDao = mockk()
+            coEvery { vaultDao.loadDisabledCoinIds("vault-1") } returns
+                listOf(turnedOff, "DAI-Ethereum")
+
+            val coins =
+                newRepository(
+                        tonJettonFinder = tonJettonFinder,
+                        chainAccountAddressRepository = addresses,
+                        vaultDao = vaultDao,
+                    )
+                    .getRefreshTokens(Chain.Ton, vault)
+
+            coVerify {
+                tonJettonFinder.find(
+                    address = TON_ADDRESS,
+                    savedCoins =
+                        listOf(
+                            Coins.Ton.TON,
+                            Coins.Ton.USDT,
+                            Coins.Ton.USDT.copy(ticker = "GTA", contractAddress = savedJetton),
+                        ),
+                    disabledCoinIds = setOf(turnedOff, "DAI-Ethereum"),
+                )
+            }
+            val usdt = coins.single()
+            assertEquals(Coins.Ton.USDT.contractAddress, usdt.contractAddress)
+            assertEquals(TON_ADDRESS, usdt.address)
+            assertEquals("pub", usdt.hexPublicKey)
+        }
+
+    @Test
+    fun `getRefreshTokens for other chains does not read turned-off coins`() = runTest {
+        val vaultDao: VaultDao = mockk()
+        val addresses: ChainAccountAddressRepository = mockk()
+        coEvery { addresses.getAddress(Chain.Ripple, any()) } returns (RIPPLE_ADDRESS to "pub")
+
+        newRepository(chainAccountAddressRepository = addresses, vaultDao = vaultDao)
+            .getRefreshTokens(Chain.Ripple, Vault(id = "vault-1", name = "Main"))
+
+        coVerify(exactly = 0) { vaultDao.loadDisabledCoinIds(any()) }
+    }
+
+    @Test
     fun `getEVMTokenByContract returns null when the contract has no decimals`() = runTest {
         // A contract that implements symbol() but not decimals() answers `0x` for the second call.
         // Decoding that with BigInteger threw NumberFormatException out of the repository, and
@@ -348,6 +430,8 @@ internal class TokenRepositoryImplTest {
         cosmosBankCoinFinder: CosmosBankCoinFinder = mockk(relaxed = true),
         rippleTokenFinder: RippleTokenFinder = mockk(relaxed = true),
         cardanoTokenFinder: CardanoTokenFinder = mockk(relaxed = true),
+        tonJettonFinder: TonJettonFinder = mockk(relaxed = true),
+        vaultDao: VaultDao = mockk(relaxed = true),
         chainAccountAddressRepository: ChainAccountAddressRepository = mockk(relaxed = true),
         evmApiFactory: EvmApiFactory = mockk(relaxed = true),
     ): TokenRepositoryImpl =
@@ -359,6 +443,8 @@ internal class TokenRepositoryImplTest {
             cosmosBankCoinFinder = cosmosBankCoinFinder,
             rippleTokenFinder = rippleTokenFinder,
             cardanoTokenFinder = cardanoTokenFinder,
+            tonJettonFinder = tonJettonFinder,
+            vaultDao = vaultDao,
         )
 
     private companion object {
@@ -375,5 +461,6 @@ internal class TokenRepositoryImplTest {
         const val TERRA_CLASSIC_ADDRESS = "terra1classic"
         const val COSMOS_ADDRESS = "cosmos1abc"
         const val RIPPLE_ADDRESS = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh"
+        const val TON_ADDRESS = "UQD6I8TsONciAWiRHNiYSfZMzhBTRrbK4jW1Emc3UqjWhWuB"
     }
 }
