@@ -113,9 +113,11 @@ constructor(
                         else maturing += MaturingQbtcUtxo(entitled, remaining)
                     }
                     // Not on chain: the chain hasn't applied its block yet (still maturing), or,
-                    // once the chain is past the point it should be claimable, it was spent.
+                    // once the chain is past the point it should be claimable, it was spent. A
+                    // non-positive threshold removes the maturity wait, not the indexing one.
                     QbtcUtxoStatus.NotIndexed -> {
-                        val remaining = gate.blocksRemaining(height)
+                        val remaining =
+                            maxOf(gate.blocksUntilIndexed(height), gate.blocksRemaining(height))
                         if (remaining > 0L) maturing += MaturingQbtcUtxo(utxo, remaining)
                     }
                     // Transient query failure: fail open on the Blockchair data; the chain
@@ -201,5 +203,16 @@ private class ConfirmationGate(private val minConfirmations: Long, private val r
         // Unknown processed height: fail closed and show the full wait.
         val reference = referenceHeight ?: return minConfirmations
         return (height + minConfirmations - reference).coerceAtLeast(0L)
+    }
+
+    /**
+     * Bitcoin blocks the chain still has to process before it has indexed a UTXO at [height] at
+     * all, whatever the threshold: a UTXO the chain reports as not indexed can't have been spent
+     * while its block is still ahead of the processed height.
+     */
+    fun blocksUntilIndexed(height: Long): Long {
+        // Unknown processed height: fail closed and keep the UTXO visible.
+        val reference = referenceHeight ?: return 1L
+        return (height - reference).coerceAtLeast(0L)
     }
 }
