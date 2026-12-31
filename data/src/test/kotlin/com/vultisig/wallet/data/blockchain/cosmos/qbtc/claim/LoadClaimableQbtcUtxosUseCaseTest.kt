@@ -203,6 +203,25 @@ class LoadClaimableQbtcUtxosUseCaseTest {
     }
 
     @Test
+    fun `a non-positive threshold keeps an unindexed UTXO visible until its block is processed`() =
+        runTest {
+            // Processed up to 1_000, UTXO at 1_004: the chain hasn't applied its block, so it is
+            // not spent, just 4 blocks away from being indexed.
+            val ahead = utxo(blockHeight = 1_004)
+            val chain =
+                FakeChainService(
+                    minConfirmations = 0,
+                    statuses = mapOf(ahead.txid to QbtcUtxoStatus.NotIndexed),
+                )
+            val result = useCase(chain, FakeUtxosService(listOf(ahead))).invoke(p2wpkh)
+
+            assertEquals(
+                listOf(MaturingQbtcUtxo(ahead, blocksRemaining = 4)),
+                (result as QbtcClaimLoadResult.Maturing).utxos,
+            )
+        }
+
+    @Test
     fun `threshold comes from the chain param`() = runTest {
         // Governance lowered MinUtxoConfirmationBlocks to 10: 990 + 10 = 1_000 is claimable.
         val ready = utxo(blockHeight = 990)
