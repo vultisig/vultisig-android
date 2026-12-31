@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -412,7 +413,12 @@ private fun MaturingInfoCard(minConfirmations: Long) {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = stringResource(R.string.qbtc_claim_maturing_detail, minConfirmations),
+            text =
+                pluralStringResource(
+                    R.plurals.qbtc_claim_maturing_detail,
+                    minConfirmations.toInt(),
+                    minConfirmations,
+                ),
             style = Theme.brockmann.supplementary.footnote,
             color = Theme.v2.colors.text.tertiary,
             textAlign = TextAlign.Center,
