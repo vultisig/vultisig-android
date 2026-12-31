@@ -529,4 +529,45 @@ class QBTCTransactionHelperTest {
             helper.getPreSignedImageHash(payload(signDirect = signDirect(accountNumber = "-1")))
         }
     }
+
+    @Test
+    fun `signDirect encodes an account number above Long MAX_VALUE as uint64`() {
+        // QBTC assigns account numbers past Long.MAX_VALUE. Expected SignDoc, built by hand:
+        // 0a05 0102030405 | 1203 090807 | 1a04 "qbtc" | 20 d489b693e79cca90ca01
+        assertEquals(
+            listOf("9d1a80ccf06fb3d44c397562113d2de7dc36ed577da0e0a383695969ce855611"),
+            helper.getPreSignedImageHash(
+                payload(signDirect = signDirect(accountNumber = "14564967640120263892"))
+            ),
+        )
+    }
+
+    @Test
+    fun `send path signs the full uint64 account number`() {
+        // Both share the low 7 bits; the old signed varint loop wrote a single byte for any
+        // value above Long.MAX_VALUE, so these collided and the chain rejected the signature.
+        assertNotEquals(
+            helper.getPreSignedImageHash(
+                payload(
+                    blockChainSpecific =
+                        cosmosSpecific(accountNumber = BigInteger("14564967640120263892"))
+                )
+            ),
+            helper.getPreSignedImageHash(
+                payload(
+                    blockChainSpecific =
+                        cosmosSpecific(accountNumber = BigInteger("9223372036854775892"))
+                )
+            ),
+        )
+    }
+
+    @Test
+    fun `send path rejects an account number beyond uint64`() {
+        assertThrows<IllegalArgumentException> {
+            helper.getPreSignedImageHash(
+                payload(blockChainSpecific = cosmosSpecific(accountNumber = BigInteger.TWO.pow(64)))
+            )
+        }
+    }
 }
